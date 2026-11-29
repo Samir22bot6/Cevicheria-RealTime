@@ -27,7 +27,8 @@ import {
   Zap,
   Copy,
   FileText,
-  QrCode
+  QrCode,
+  LogOut
 } from 'lucide-react';
 
 export default function ClienteView() {
@@ -939,62 +940,161 @@ export default function ClienteView() {
   const categoriaActual = carta.find(c => c.id_categoria === catSeleccionada);
   const totalCarrito = carrito.reduce((sum, item) => sum + item.subtotal, 0);
 
+  // Totales e ítems para el badge dinámico del botón "Mi Cuenta" en el header
+  const cantItemsHeader =
+    carrito.length > 0
+      ? carrito.reduce((sum, item) => sum + (item.cantidad || 1), 0)
+      : cuenta?.pedidos?.reduce((sum, p) => sum + (p.detalle_pedidos?.length || 0), 0) || 0;
+
+  const totalHeaderFormateado =
+    carrito.length > 0
+      ? totalCarrito.toFixed(2)
+      : (cuenta && cuenta.saldo_pendiente > 0
+          ? cuenta.saldo_pendiente
+          : cuenta?.total_consumido || 0
+        ).toFixed(2);
+
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-white pb-24 shadow-lg border-x border-slate-100 flex flex-col justify-between">
+    <div className="max-w-md mx-auto min-h-screen bg-[#F6F8F7] pb-8 shadow-lg border-x border-slate-100 flex flex-col justify-between">
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
-      {/* Cabecera Móvil */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-100 px-4 py-2.5 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <img
-            src="/logo.jpg"
-            alt="Sin Espinas"
-            className="w-9 h-9 rounded-full object-cover border border-ocean-200 shadow-sm"
-          />
-          <div>
-            <span className="text-[10px] font-black text-ocean-800 tracking-wider block leading-none uppercase">
-              SIN ESPINAS
-            </span>
-            <h1 className="text-base font-extrabold text-slate-800 flex items-center gap-1.5 leading-tight">
-              Mesa {sesion?.numero_mesa || 'M-??'}
-              <span className="inline-block w-2 h-2 rounded-full bg-lime-500 animate-pulse"></span>
-              {tiempoRestante !== null && (
-                <span className={`ml-1 flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${
-                  tiempoRestante < 900
-                    ? 'bg-amber-100 text-amber-700 border-amber-300'
-                    : 'bg-ocean-100 text-ocean-700 border-ocean-200'
-                }`}>
-                  <Timer className="w-2.5 h-2.5" />
-                  {formatTiempo(tiempoRestante)}
-                </span>
+
+      {/* ================= HEADER SUPERIOR TODO-EN-UNO CON CENEFA AJEDREZADA ================= */}
+      <header className="sticky top-0 z-30 bg-[#F6F8F7]">
+        <div className="px-3.5 pt-3 pb-2.5 flex items-center justify-between gap-2">
+          {/* Lado Izquierdo: Logo, Nombre de Mesa, Badge Tiempo y Estado En Línea */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src="/logo.jpg"
+              alt="Sin Espinas"
+              className="w-10 h-10 rounded-full object-cover border border-[#0E6B7E]/20 shadow-xs flex-shrink-0"
+            />
+            <div className="min-w-0">
+              <span className="text-[10px] font-black text-slate-500 tracking-wider block leading-none uppercase">
+                SIN ESPINAS
+              </span>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <h1 className="text-base font-black text-slate-800 leading-tight">
+                  Mesa {sesion?.numero_mesa || 'M-??'}
+                </h1>
+                {tiempoRestante !== null && (
+                  <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#D1F2F2] text-[#0E6B7E] border border-[#0E6B7E]/20 flex-shrink-0">
+                    <Clock className="w-2.5 h-2.5" />
+                    {formatTiempo(tiempoRestante)}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1 text-[11px] text-emerald-600 font-semibold leading-none mt-0.5">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
+                <span>En línea</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Lado Derecho: 3 Disparadores (Mozo, Mi Cuenta, Salir) */}
+          <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0">
+            {/* 1. Botón Mozo */}
+            <div className="relative">
+              <button
+                onClick={() => setMostrarOpcionesMozo(v => !v)}
+                className="flex flex-col items-center group cursor-pointer focus:outline-none"
+                title="Llamar al mozo"
+              >
+                <div className="w-8 h-8 rounded-full bg-[#1E889B] text-white flex items-center justify-center shadow-xs group-hover:bg-[#167080] transition active:scale-95">
+                  <Bell className="w-4 h-4 fill-white" />
+                </div>
+                <span className="text-[10px] font-medium text-slate-600 mt-0.5 leading-none">Mozo</span>
+              </button>
+
+              {/* Panel de motivos de llamado anclado al header */}
+              {mostrarOpcionesMozo && (
+                <div className="absolute right-0 top-11 w-56 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden z-50 animate-in fade-in slide-in-from-top-2">
+                  <div className="bg-[#0E6B7E] text-white px-3 py-2 flex items-center justify-between">
+                    <span className="text-xs font-bold">¿En qué te ayudamos?</span>
+                    <button onClick={() => setMostrarOpcionesMozo(false)} className="p-0.5 rounded-full hover:bg-black/10">
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="p-1.5 space-y-1">
+                    {MOTIVOS_MOZO.map(motivo => (
+                      <button
+                        key={motivo}
+                        onClick={() => llamarMozo(motivo)}
+                        className="w-full text-left text-xs font-medium text-slate-700 hover:bg-[#E2F1F3] hover:text-[#0E6B7E] px-2.5 py-2 rounded-xl transition cursor-pointer"
+                      >
+                        {motivo}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               )}
-            </h1>
+            </div>
+
+            {/* 2. Botón Mi Cuenta / Pagar */}
+            <button
+              onClick={() => {
+                if (carrito.length > 0) {
+                  setPestanaModalCheckout('digital');
+                  setMostrarModalCheckoutSimulado(true);
+                } else {
+                  setPestana(prev => (prev === 'cuenta' ? 'carta' : 'cuenta'));
+                }
+              }}
+              className="flex flex-col items-center group cursor-pointer focus:outline-none"
+              title="Ver mi cuenta o pagar"
+            >
+              <div className="bg-[#0B192C] text-white px-2.5 py-1.5 rounded-2xl flex items-center gap-1.5 shadow-xs group-hover:bg-slate-800 transition active:scale-95">
+                <Receipt className="w-3.5 h-3.5 text-white flex-shrink-0" />
+                <span className="bg-[#0E6B7E] text-white text-[10px] font-black px-1.5 py-0.5 rounded-full min-w-4 text-center leading-none">
+                  {cantItemsHeader}
+                </span>
+                <span className="text-xs font-black text-white whitespace-nowrap">
+                  S/ {totalHeaderFormateado}
+                </span>
+              </div>
+              <span className="text-[10px] font-medium text-slate-600 mt-0.5 leading-none">Mi Cuenta</span>
+            </button>
+
+            {/* 3. Botón Salir */}
+            <button
+              onClick={() => {
+                sessionStorage.removeItem('cevicheria_cliente_qr');
+                navigate('/');
+              }}
+              className="flex flex-col items-center group cursor-pointer focus:outline-none pl-0.5"
+              title="Salir de la mesa"
+            >
+              <div className="w-8 h-8 flex items-center justify-center text-slate-400 group-hover:text-slate-700 transition active:scale-95">
+                <LogOut className="w-5 h-5" />
+              </div>
+              <span className="text-[10px] font-medium text-slate-500 mt-0.5 leading-none">Salir</span>
+            </button>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <Link
-            to="/"
-            className="text-xs text-slate-400 hover:text-slate-600 px-2 py-1"
-          >
-            Salir
-          </Link>
-        </div>
+
+        {/* Borde Cenefa Ajedrezada Marina (2 filas de cuadros intercalados #0E6B7E y blanco) */}
+        <div
+          className="h-3 w-full"
+          style={{
+            background: 'repeating-conic-gradient(#0E6B7E 0% 25%, #ffffff 0% 50%) 50% / 12px 12px'
+          }}
+        />
       </header>
 
-      {/* CUERPO PRINCIPAL SEGÚN PESTAÑA */}
-      <main className="flex-1 p-4">
+      {/* CUERPO PRINCIPAL */}
+      <main className="flex-1 px-3.5 pt-3 pb-4">
         {/* ==================== PESTAÑA 1: CARTA ==================== */}
         {pestana === 'carta' && (
           <div>
-            {/* Categorías deslizables */}
-            <div className="flex gap-2 overflow-x-auto pb-3 mb-4 no-scrollbar">
+            {/* Categorías deslizables sin scrollbar */}
+            <div className="flex gap-2 overflow-x-auto pb-2 mb-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {carta.map(cat => (
                 <button
                   key={cat.id_categoria}
                   onClick={() => setCatSeleccionada(cat.id_categoria)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition ${
+                  className={`px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition cursor-pointer ${
                     catSeleccionada === cat.id_categoria
-                      ? 'bg-ocean-600 text-white shadow-sm'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      ? 'bg-[#0B192C] text-white shadow-xs'
+                      : 'bg-[#E2F1F3] text-slate-700 hover:bg-[#D1E9EC]'
                   }`}
                 >
                   {cat.nombre}
@@ -1002,45 +1102,143 @@ export default function ClienteView() {
               ))}
             </div>
 
+            {/* Banner Retro Clicable de Don Lucho IA */}
+            <div
+              onClick={() => setPestana('ia')}
+              className="bg-[#0E6B7E] rounded-3xl overflow-hidden cursor-pointer shadow-sm hover:shadow-md transition transform active:scale-[0.99] mb-4 relative"
+            >
+              {/* Cenefa superior del banner */}
+              <div
+                className="h-2.5 w-full"
+                style={{
+                  background: 'repeating-conic-gradient(#ffffff 0% 25%, #0E6B7E 0% 50%) 50% / 10px 10px'
+                }}
+              />
+
+              {/* Contenido del banner */}
+              <div className="px-4 py-3.5 relative overflow-hidden flex items-center justify-between">
+                {/* Textura sutil de tablones náuticos */}
+                <div
+                  className="absolute inset-0 pointer-events-none opacity-10"
+                  style={{
+                    backgroundImage: 'repeating-linear-gradient(90deg, #ffffff, #ffffff 1px, transparent 1px, transparent 24px)'
+                  }}
+                />
+
+                {/* Figuras marinas decorativas SVG */}
+                <svg viewBox="0 0 24 24" className="w-8 h-8 text-white/20 stroke-current fill-none absolute top-2 left-2 pointer-events-none">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.2" d="M12 2l2.4 6.9 7.1.3-5.5 4.5 1.9 6.9-5.9-3.9-5.9 3.9 1.9-6.9-5.5-4.5 7.1-.3z" />
+                </svg>
+                <svg viewBox="0 0 24 24" className="w-7 h-7 text-white/20 stroke-current fill-none absolute bottom-1 left-2 pointer-events-none">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.2" d="M12 21c-4.97 0-9-4.03-9-9 0-4.97 4.03-9 9-9s9 4.03 9 9c0 4.97-4.03 9-9 9zm0-18v18m-4.5-16.5c1.5 5 1.5 10 0 15m9-15c-1.5 5-1.5 10 0 15" />
+                </svg>
+                <svg viewBox="0 0 24 24" className="w-7 h-7 text-white/20 stroke-current fill-none absolute bottom-1 right-20 pointer-events-none">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.2" d="M4 14c0 4.418 3.582 8 8 8s8-3.582 8-8c0-3.5-2.5-6-5-7 0 2-1 3-3 3s-3-1-3-3c-2.5 1-5 3.5-5 7z" />
+                </svg>
+
+                {/* Texto Don Lucho */}
+                <div className="relative z-10 pl-6 sm:pl-7">
+                  <h2
+                    className="text-2xl sm:text-3xl font-black italic tracking-wider text-white uppercase font-serif"
+                    style={{
+                      WebkitTextStroke: '1px #06404C',
+                      textShadow: '0 2px 4px rgba(0,0,0,0.3)'
+                    }}
+                  >
+                    DON LUCHO IA
+                  </h2>
+                  <p className="text-xs text-cyan-100 font-medium mt-0.5">
+                    Arma tu combo según tu presupuesto
+                  </p>
+                </div>
+
+                {/* Insignia Starburst "AL TOQUE" */}
+                <div className="relative z-10 flex items-center justify-center w-16 h-16 flex-shrink-0 animate-pulse drop-shadow-md">
+                  <svg viewBox="0 0 100 100" className="w-full h-full fill-white">
+                    <polygon points="50,0 61,12 77,8 82,24 98,28 94,44 100,60 88,71 88,88 71,88 60,100 44,94 28,98 24,82 8,77 12,61 0,50 12,39 8,23 24,18 28,2 44,6" />
+                  </svg>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center text-[#0E6B7E] font-black leading-none text-center select-none pt-0.5">
+                    <span className="text-[10px] tracking-tight font-black italic">AL</span>
+                    <span className="text-[11px] tracking-tight font-black">TOQUE</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Cenefa inferior del banner */}
+              <div
+                className="h-2.5 w-full"
+                style={{
+                  background: 'repeating-conic-gradient(#ffffff 0% 25%, #0E6B7E 0% 50%) 50% / 10px 10px'
+                }}
+              />
+            </div>
+
+            {/* Título Retro de Categoría con Contorno Oscuro */}
+            <h3
+              className="text-xl font-black uppercase tracking-wider mb-3 select-none"
+              style={{
+                WebkitTextStroke: '1.6px #0B192C',
+                color: '#F6F8F7',
+                textShadow: '1px 1px 0px #0B192C'
+              }}
+            >
+              {categoriaActual?.nombre || 'PLATOS'}
+            </h3>
+
             {/* Listado de Platos */}
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               {categoriaActual?.platos?.map(plato => (
                 <div
                   key={plato.id_plato}
                   onClick={() => abrirModalPlato(plato)}
-                  className="flex gap-3 bg-slate-50 hover:bg-ocean-50/50 border border-slate-200/80 rounded-2xl p-3 cursor-pointer transition"
+                  className="flex gap-3.5 bg-white hover:border-[#0E6B7E]/50 border border-slate-200/90 rounded-3xl p-3.5 cursor-pointer transition shadow-xs"
                 >
                   <img
                     src={plato.imagen_url || 'https://images.unsplash.com/photo-1535399831218-d5bd36d1a6b3?w=300'}
                     alt={plato.nombre}
-                    className="w-24 h-24 rounded-xl object-cover flex-shrink-0"
+                    className="w-24 h-24 rounded-2xl object-cover flex-shrink-0 shadow-xs"
                   />
-                  <div className="flex-1 flex flex-col justify-between">
+                  <div className="flex-1 flex flex-col justify-between min-w-0">
                     <div>
                       <div className="flex items-start justify-between gap-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <h4 className="font-bold text-slate-800 text-sm">{plato.nombre}</h4>
+                        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                          <h4 className="font-bold text-slate-900 text-sm leading-snug truncate">
+                            {plato.nombre}
+                          </h4>
                           {plato.modelo_3d_url && (
-                            <span className="bg-ocean-100 text-ocean-700 text-[10px] font-bold px-1.5 py-0.5 rounded border border-ocean-200">
+                            <span className="bg-[#E2F1F3] text-[#0E6B7E] text-[10px] font-bold px-1.5 py-0.5 rounded border border-[#0E6B7E]/20">
                               📦 3D
                             </span>
                           )}
                         </div>
                         {plato.es_recomendado_ia && (
-                          <span className="bg-amber-100 text-amber-700 text-[10px] font-semibold px-1.5 py-0.5 rounded flex-shrink-0">
-                            ⭐ Top
+                          <span className="inline-flex items-center gap-0.5 bg-[#FDF3D8] text-[#B48218] text-[10px] font-bold px-2 py-0.5 rounded-md flex-shrink-0">
+                            ★ Top
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-slate-500 line-clamp-2 mt-1">{plato.descripcion}</p>
+                      <p className="text-xs text-slate-500 line-clamp-2 mt-1 leading-relaxed">
+                        {plato.descripcion}
+                      </p>
                     </div>
-                    <div className="flex items-center justify-between mt-2">
-                      <span className="font-extrabold text-ocean-700 text-sm">
-                        S/ {Number(plato.precio_base).toFixed(2)}
-                      </span>
-                      <span className="text-[11px] text-ocean-600 font-semibold bg-ocean-100/70 px-2 py-0.5 rounded-md">
+                    <div className="flex items-center justify-between mt-2.5 pt-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-black text-slate-900 text-base">
+                          S/ {Number(plato.precio_base).toFixed(2)}
+                        </span>
+                        <svg viewBox="0 0 24 24" className="w-4 h-4 fill-[#0E6B7E] flex-shrink-0">
+                          <path d="M12 2l2.4 2.8 3.7-.5 1 3.6 3.4 1.6-1 3.6 2.1 3.1-2.8 2.4.5 3.7-3.6 1-1.6 3.4-3.6-1-3.1 2.1-2.4-2.8-3.7.5-1-3.6-3.4-1.6 1-3.6-2.1-3.1 2.8-2.4-.5-3.7 3.6-1 1.6-3.4 3.6 1z" />
+                        </svg>
+                      </div>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          abrirModalPlato(plato);
+                        }}
+                        className="text-xs font-bold text-[#0E6B7E] border border-[#0E6B7E] hover:bg-[#0E6B7E] hover:text-white px-3 py-1 rounded-xl transition cursor-pointer"
+                      >
                         + Personalizar
-                      </span>
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -1051,7 +1249,14 @@ export default function ClienteView() {
 
         {/* ==================== PESTAÑA 2: ASISTENTE IA ==================== */}
         {pestana === 'ia' && (
-          <div className="flex flex-col h-[calc(100vh-160px)] pb-16">
+          <div className="flex flex-col h-[calc(100vh-140px)]">
+            {/* Botón para volver a la carta */}
+            <button
+              onClick={() => setPestana('carta')}
+              className="mb-2.5 self-start inline-flex items-center gap-1.5 text-xs font-bold text-[#0E6B7E] bg-[#E2F1F3] hover:bg-[#D1E9EC] px-3.5 py-1.5 rounded-full transition cursor-pointer shadow-xs"
+            >
+              ← Volver a la Carta
+            </button>
             <div className="bg-[#0B192C] border border-slate-700/60 rounded-2xl p-3 mb-2.5 flex items-center justify-between text-xs text-white shadow-sm flex-shrink-0">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-lime-500/20 border border-[#84CC16]/40 flex items-center justify-center">
@@ -1242,7 +1447,15 @@ export default function ClienteView() {
 
         {/* ==================== PESTAÑA 3: CUENTA Y PEDIDOS ==================== */}
         {pestana === 'cuenta' && (
-          <div className="pb-28">
+          <div className="pb-4">
+            {/* Botón para volver a la carta */}
+            <button
+              onClick={() => setPestana('carta')}
+              className="mb-3.5 inline-flex items-center gap-1.5 text-xs font-bold text-[#0E6B7E] bg-[#E2F1F3] hover:bg-[#D1E9EC] px-3.5 py-1.5 rounded-full transition cursor-pointer shadow-xs"
+            >
+              ← Volver a la Carta
+            </button>
+
             {/* Banner de Pedido Prepago Confirmado en Cocina */}
             {ticketConfirmadoCocina && (
               <div className="bg-emerald-50 border border-emerald-300 rounded-2xl p-4 mb-4 text-emerald-950 animate-in fade-in shadow-sm">
@@ -1371,109 +1584,6 @@ export default function ClienteView() {
           </div>
         )}
       </main>
-
-      {/* BARRA FLOTANTE DE CARRITO SI HAY ÍTEMS */}
-      {carrito.length > 0 && pestana === 'carta' && (
-        <div className="fixed bottom-16 left-0 right-0 max-w-md mx-auto px-4 z-20">
-          <div className="bg-slate-900 text-white rounded-2xl p-3 shadow-xl flex items-center justify-between border border-slate-700">
-            <div>
-              <span className="text-xs text-slate-300">{carrito.length} plato(s) listos</span>
-              <p className="font-bold text-sm">S/ {totalCarrito.toFixed(2)}</p>
-            </div>
-            <button
-              onClick={() => {
-                setPestanaModalCheckout('digital');
-                setMostrarModalCheckoutSimulado(true);
-              }}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition flex items-center gap-1.5 shadow-md cursor-pointer"
-            >
-              <CreditCard className="w-4 h-4" />
-              Simular Pago (S/ {totalCarrito.toFixed(2)})
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* BOTÓN FLOTANTE LLAMAR MOZO */}
-      {sesion && carrito.length === 0 && (
-        <div
-          className="fixed bottom-20 right-4 max-w-md z-40 transition-all duration-300"
-          style={{ right: 'max(1rem, calc(50vw - 14rem))' }}
-        >
-          {/* Panel de motivos */}
-          {mostrarOpcionesMozo && (
-            <div className="mb-2 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden animate-in slide-in-from-bottom-2">
-              <div className="bg-ocean-700 text-white px-4 py-2.5 flex items-center justify-between">
-                <span className="text-xs font-bold">¿En qué te ayudamos?</span>
-                <button onClick={() => setMostrarOpcionesMozo(false)} className="p-0.5 rounded-full hover:bg-ocean-600">
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-              <div className="p-2 space-y-1">
-                {MOTIVOS_MOZO.map(motivo => (
-                  <button
-                    key={motivo}
-                    onClick={() => llamarMozo(motivo)}
-                    className="w-full text-left text-xs font-medium text-slate-700 hover:bg-ocean-50 hover:text-ocean-800 px-3 py-2.5 rounded-xl transition"
-                  >
-                    {motivo}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          <button
-            onClick={() => setMostrarOpcionesMozo(v => !v)}
-            className="bg-ocean-700 hover:bg-ocean-800 text-white font-bold text-xs px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2 transition border-2 border-ocean-500"
-          >
-            <Bell className="w-4 h-4 text-amber-300" />
-            Llamar Mozo
-          </button>
-        </div>
-      )}
-
-      {/* NAVEGACIÓN INFERIOR (BOTTOM TABS) */}
-      <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white border-t border-slate-200 px-6 py-2 flex justify-between z-30">
-        <button
-          onClick={() => setPestana('carta')}
-          className={`flex flex-col items-center py-1 text-xs font-semibold ${
-            pestana === 'carta' ? 'text-ocean-600' : 'text-slate-400'
-          }`}
-        >
-          <Utensils className="w-5 h-5 mb-0.5" />
-          Carta
-        </button>
-
-        <button
-          onClick={() => setPestana('ia')}
-          className={`flex flex-col items-center py-1 text-xs font-semibold ${
-            pestana === 'ia' ? 'text-ocean-600' : 'text-slate-400'
-          }`}
-        >
-          <Sparkles className="w-5 h-5 mb-0.5" />
-          Asistente IA
-        </button>
-
-        <button
-          onClick={() => {
-            if (carrito.length > 0) {
-              setPestanaModalCheckout('digital');
-              setMostrarModalCheckoutSimulado(true);
-            } else {
-              setPestana('cuenta');
-            }
-          }}
-          className={`flex flex-col items-center py-1 text-xs font-semibold relative ${
-            pestana === 'cuenta' ? 'text-ocean-600' : 'text-slate-500'
-          }`}
-        >
-          <CreditCard className="w-5 h-5 mb-0.5 text-emerald-600" />
-          <span className="font-bold text-slate-800">Simular Pago</span>
-          {((cuenta && cuenta.saldo_pendiente > 0) || carrito.length > 0) && (
-            <span className="absolute top-0 right-1 w-2.5 h-2.5 bg-emerald-500 rounded-full animate-ping"></span>
-          )}
-        </button>
-      </nav>
 
       {/* ================= MODAL DE PERSONALIZACIÓN DE PLATO ================= */}
       {platoModal && (
