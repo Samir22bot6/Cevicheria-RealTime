@@ -4,15 +4,30 @@ import { supabase } from '../config/supabase.js';
 import { mockDb } from '../services/mockStore.js';
 
 export const verificarAuth = (req, res, next) => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  // 1. Obtener header de autorización con fallback insensible a mayúsculas
+  const authHeader =
+    req.headers.authorization ||
+    req.headers.Authorization ||
+    req.headers['x-access-token'] ||
+    req.headers['X-Access-Token'];
+
+  if (!authHeader) {
     return res.status(401).json({
       ok: false,
       error: 'Acceso no autorizado: Token de autenticación requerido'
     });
   }
 
-  const token = authHeader.split(' ')[1];
+  // 2. Extraer token soportando "Bearer <token>", "bearer <token>" o token directo
+  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+
+  if (!token || token === 'undefined' || token === 'null') {
+    return res.status(401).json({
+      ok: false,
+      error: 'Acceso no autorizado: Token de autenticación requerido'
+    });
+  }
+
   try {
     const payload = jwt.verify(token, config.jwtSecret);
     req.usuario = payload;

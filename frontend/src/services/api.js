@@ -2,7 +2,19 @@ import io from 'socket.io-client';
 
 // Configuración dinámica de API y WebSockets sin barra final
 const RAW_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000';
-const CLEAN_BASE = RAW_URL.replace(/\/$/, '');
+let CLEAN_BASE = RAW_URL.trim().replace(/\/$/, '');
+
+// Si estamos en HTTPS (despliegue en producción) y la URL del backend inicia con http:// (no localhost),
+// forzar https:// para evitar redirecciones 301 de Render/Vercel que eliminan el header Authorization
+if (
+  typeof window !== 'undefined' &&
+  window.location.protocol === 'https:' &&
+  CLEAN_BASE.startsWith('http://') &&
+  !CLEAN_BASE.includes('localhost') &&
+  !CLEAN_BASE.includes('127.0.0.1')
+) {
+  CLEAN_BASE = CLEAN_BASE.replace('http://', 'https://');
+}
 
 // Si VITE_API_URL ya incluye '/api/v1', no duplicarlo
 const API_BASE_URL = CLEAN_BASE.endsWith('/api/v1')
@@ -24,8 +36,10 @@ const getHeaders = (extra = {}) => {
     'Content-Type': 'application/json',
     ...extra
   };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
+  if (token && token !== 'undefined' && token !== 'null' && token.trim() !== '') {
+    const cleanToken = token.trim();
+    headers['Authorization'] = `Bearer ${cleanToken}`;
+    headers['x-access-token'] = cleanToken;
   }
   return headers;
 };

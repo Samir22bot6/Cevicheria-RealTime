@@ -548,13 +548,25 @@ export default function MozosAdminView() {
   // --- OPERACIONES: USUARIOS / PERSONAL ---
   const guardarUsuario = async (e) => {
     e.preventDefault();
+    const tokenActual = localStorage.getItem('cevicheria_token');
+    if (!tokenActual || tokenActual === 'null' || tokenActual === 'undefined') {
+      showToast('error', 'Sesión expirada', 'No se encontró un token válido. Por favor, haz clic en "Salir" (arriba a la derecha) y vuelve a ingresar.');
+      return;
+    }
+
     try {
       const res = await api.adminCrearUsuario(modalUsuario.datos);
       if (res.ok) {
         setUsuarios(prev => [...prev, res.data]);
         setModalUsuario({ abierto: false, datos: { nombres: '', apellidos: '', email: '', password: '', rol: 'MOZO' } });
         showToast('success', '✅ Personal creado', 'La cuenta de personal fue creada con éxito.');
-      } else showToast('error', 'Error del servidor', res.error || 'Ocurrió un error inesperado.');
+      } else {
+        if (res.error && (res.error.includes('Token') || res.error.includes('no autorizado'))) {
+          showToast('error', 'Sesión no autorizada', `${res.error}. Por favor, haz clic en "Salir" y vuelve a iniciar sesión.`);
+        } else {
+          showToast('error', 'Error del servidor', res.error || 'Ocurrió un error inesperado.');
+        }
+      }
     } catch (err) {
       showToast('error', 'Error', err.message || 'Ocurrió un error inesperado.');
     }
