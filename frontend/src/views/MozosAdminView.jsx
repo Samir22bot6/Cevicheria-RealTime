@@ -927,7 +927,7 @@ export default function MozosAdminView() {
   const mozosDisponibles = usuarios.filter(u => u.rol === 'MOZO' && u.activo);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col font-sans">
+    <div className="min-h-screen bg-[#F6F8F7] text-slate-800 flex flex-col font-sans">
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       {/* Estilos para impresión limpia de QRs */}
       <style>{`
@@ -952,127 +952,132 @@ export default function MozosAdminView() {
         }
       `}</style>
 
-      {/* HEADER DE ADMINISTRACIÓN */}
-      <header className="no-print bg-white border-b border-slate-200 px-6 py-3 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-40 shadow-sm">
-        <div className="flex items-center gap-3">
-          <img
-            src="/logo.jpg"
-            alt="Sin Espinas"
-            className="w-11 h-11 rounded-2xl object-cover border border-ocean-200 shadow-sm"
-          />
-          <div>
-            <h1 className="text-lg font-black text-slate-900 tracking-tight leading-none uppercase">
-              SIN ESPINAS — Panel Integral
-            </h1>
-            <p className="text-xs text-slate-500 mt-1">
-              Usuario: <strong className="text-slate-800">{usuario?.nombres}</strong> ({usuario?.rol})
-            </p>
+      {/* HEADER DE ADMINISTRACIÓN CON CENEFA MARINA */}
+      <header className="no-print bg-[#0E6B7E] text-white sticky top-0 z-40 shadow-sm">
+        <div className="px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <img
+              src="/logo.jpg"
+              alt="Sin Espinas"
+              className="w-11 h-11 rounded-full object-cover border-2 border-white/30 shadow-xs"
+            />
+            <div>
+              <h1 className="titulo-retro text-lg tracking-wide leading-none text-white">
+                SIN ESPINAS — Panel Integral
+              </h1>
+              <p className="text-xs text-cyan-100 mt-1 font-medium">
+                Usuario: <strong className="text-white">{usuario?.nombres}</strong> ({usuario?.rol})
+              </p>
+            </div>
+          </div>
+
+          {/* Pestañas de Navegación Principal */}
+          <div className="flex bg-[#0B192C]/40 p-1 rounded-2xl border border-white/10 text-xs font-bold flex-wrap gap-1">
+            <button
+              onClick={() => setPestanaActiva('salon')}
+              className={`px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition cursor-pointer ${
+                pestanaActiva === 'salon' ? 'bg-[#84CC16] text-[#0B192C] font-black shadow-xs' : 'text-white/80 hover:text-white'
+              }`}
+            >
+              <Users className="w-4 h-4" />
+              Salón y Cobros
+            </button>
+            <button
+              onClick={() => setPestanaActiva('caja')}
+              className={`px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition relative cursor-pointer ${
+                pestanaActiva === 'caja' ? 'bg-[#84CC16] text-[#0B192C] font-black shadow-xs' : 'text-white/80 hover:text-white'
+              }`}
+            >
+              <Receipt className="w-4 h-4" />
+              Caja y Tickets
+              {ticketsCaja.length > 0 && (
+                <span className="bg-amber-400 text-slate-950 text-[10px] font-black px-1.5 py-0.2 rounded-full">
+                  {ticketsCaja.length}
+                </span>
+              )}
+            </button>
+            <button
+              onClick={() => setPestanaActiva('mesas_qr')}
+              className={`px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition cursor-pointer ${
+                pestanaActiva === 'mesas_qr' ? 'bg-[#84CC16] text-[#0B192C] font-black shadow-xs' : 'text-white/80 hover:text-white'
+              }`}
+            >
+              <LayoutGrid className="w-4 h-4" />
+              Mesas & QR
+            </button>
+            <button
+              onClick={() => setPestanaActiva('carta')}
+              className={`px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition cursor-pointer ${
+                pestanaActiva === 'carta' ? 'bg-[#84CC16] text-[#0B192C] font-black shadow-xs' : 'text-white/80 hover:text-white'
+              }`}
+            >
+              <UtensilsCrossed className="w-4 h-4" />
+              Carta y Extras
+            </button>
+            <button
+              onClick={() => setPestanaActiva('personal')}
+              className={`px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition cursor-pointer ${
+                pestanaActiva === 'personal' ? 'bg-[#84CC16] text-[#0B192C] font-black shadow-xs' : 'text-white/80 hover:text-white'
+              }`}
+            >
+              <UserCheck className="w-4 h-4" />
+              Personal
+            </button>
+            <button
+              onClick={() => setPestanaActiva('resenas')}
+              className={`px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition cursor-pointer ${
+                pestanaActiva === 'resenas' ? 'bg-[#84CC16] text-[#0B192C] font-black shadow-xs' : 'text-white/80 hover:text-white'
+              }`}
+            >
+              <Star className="w-4 h-4" />
+              Reseñas & Métricas
+            </button>
+          </div>
+
+          {/* Acciones Rápidas */}
+          <div className="flex items-center gap-2">
+            {/* Botón de Sonido de Cocina / Alertas */}
+            <button
+              onClick={() => {
+                const nuevoEstado = !sonidoActivo;
+                setSonidoActivo(nuevoEstado);
+                showToast(
+                  nuevoEstado ? 'info' : 'warning',
+                  nuevoEstado ? 'Sonido activado' : 'Sonido silenciado',
+                  nuevoEstado ? 'Sonarán campanas de cocina y llamados de mozo' : 'Alertas sonoras desactivadas'
+                );
+                if (nuevoEstado) playNotificationSound('alerta');
+              }}
+              className={`p-2 rounded-xl transition flex items-center gap-1.5 text-xs font-bold cursor-pointer ${
+                sonidoActivo
+                  ? 'bg-white/20 text-white hover:bg-white/30'
+                  : 'bg-black/20 text-white/50 hover:bg-black/30'
+              }`}
+              title={sonidoActivo ? 'Silenciar alertas sonoras' : 'Activar alertas sonoras'}
+            >
+              {sonidoActivo ? <Volume2 className="w-4 h-4 text-[#84CC16]" /> : <VolumeX className="w-4 h-4" />}
+              <span className="hidden sm:inline">{sonidoActivo ? 'Sonido ON' : 'Silencio'}</span>
+            </button>
+
+            <button
+              onClick={cargarTodo}
+              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-1 transition cursor-pointer"
+              title="Refrescar datos"
+            >
+              <RefreshCw className="w-4 h-4" />
+            </button>
+            <button
+              onClick={handleCerrarSesion}
+              className="flex items-center gap-1.5 bg-rose-600/80 hover:bg-rose-600 text-white text-xs font-bold px-3 py-2 rounded-xl transition cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Salir
+            </button>
           </div>
         </div>
 
-        {/* Pestañas de Navegación Principal */}
-        <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-bold flex-wrap">
-          <button
-            onClick={() => setPestanaActiva('salon')}
-            className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition ${
-              pestanaActiva === 'salon' ? 'bg-white text-ocean-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            Salón y Cobros
-          </button>
-          <button
-            onClick={() => setPestanaActiva('caja')}
-            className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition relative ${
-              pestanaActiva === 'caja' ? 'bg-white text-ocean-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Receipt className="w-4 h-4" />
-            Caja y Tickets
-            {ticketsCaja.length > 0 && (
-              <span className="bg-amber-500 text-white text-[10px] font-black px-1.5 py-0.2 rounded-full">
-                {ticketsCaja.length}
-              </span>
-            )}
-          </button>
-          <button
-            onClick={() => setPestanaActiva('mesas_qr')}
-            className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition ${
-              pestanaActiva === 'mesas_qr' ? 'bg-white text-ocean-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <LayoutGrid className="w-4 h-4" />
-            Mesas & QR
-          </button>
-          <button
-            onClick={() => setPestanaActiva('carta')}
-            className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition ${
-              pestanaActiva === 'carta' ? 'bg-white text-ocean-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <UtensilsCrossed className="w-4 h-4" />
-            Carta y Extras
-          </button>
-          <button
-            onClick={() => setPestanaActiva('personal')}
-            className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition ${
-              pestanaActiva === 'personal' ? 'bg-white text-ocean-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <UserCheck className="w-4 h-4" />
-            Personal
-          </button>
-          <button
-            onClick={() => setPestanaActiva('resenas')}
-            className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition ${
-              pestanaActiva === 'resenas' ? 'bg-white text-ocean-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Star className="w-4 h-4" />
-            Reseñas & Métricas
-          </button>
-        </div>
-
-        {/* Acciones Rápidas */}
-        <div className="flex items-center gap-2">
-          {/* Botón de Sonido de Cocina / Alertas */}
-          <button
-            onClick={() => {
-              const nuevoEstado = !sonidoActivo;
-              setSonidoActivo(nuevoEstado);
-              showToast(
-                nuevoEstado ? 'info' : 'warning',
-                nuevoEstado ? 'Sonido activado' : 'Sonido silenciado',
-                nuevoEstado ? 'Sonarán campanas de cocina y llamados de mozo' : 'Alertas sonoras desactivadas'
-              );
-              if (nuevoEstado) playNotificationSound('alerta');
-            }}
-            className={`p-2 rounded-xl border transition flex items-center gap-1.5 text-xs font-bold ${
-              sonidoActivo
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
-                : 'bg-slate-100 border-slate-200 text-slate-400 hover:bg-slate-200'
-            }`}
-            title={sonidoActivo ? 'Silenciar alertas sonoras' : 'Activar alertas sonoras'}
-          >
-            {sonidoActivo ? <Volume2 className="w-4 h-4 text-emerald-600" /> : <VolumeX className="w-4 h-4" />}
-            <span className="hidden sm:inline">{sonidoActivo ? 'Sonido ON' : 'Silencio'}</span>
-          </button>
-
-          <button
-            onClick={cargarTodo}
-            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold flex items-center gap-1"
-            title="Refrescar datos"
-          >
-            <RefreshCw className="w-4 h-4" />
-          </button>
-          <button
-            onClick={handleCerrarSesion}
-            className="flex items-center gap-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold px-3 py-2 rounded-xl transition"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Salir
-          </button>
-        </div>
+        {/* Cenefa Ajedrezada Marina */}
+        <div className="h-2.5 w-full borde-ajedrez" />
       </header>
 
       {/* CONTENIDO PRINCIPAL SEGÚN PESTAÑA */}
@@ -2252,8 +2257,9 @@ export default function MozosAdminView() {
       {/* ============================================================== */}
       {modalUsuario.abierto && (
         <div className="no-print fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl">
-            <h3 className="font-extrabold text-slate-900 text-base mb-4">Registrar Personal</h3>
+          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl border-2 border-[#0E6B7E]/20 relative overflow-hidden">
+            <div className="borde-ajedrez h-2 -mx-6 -mt-6 mb-4" />
+            <h3 className="font-black text-[#0B192C] text-lg mb-4 uppercase tracking-wide">Registrar Personal</h3>
             <form onSubmit={guardarUsuario} className="space-y-3">
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -2263,7 +2269,7 @@ export default function MozosAdminView() {
                     required
                     value={modalUsuario.datos.nombres}
                     onChange={e => setModalUsuario({ ...modalUsuario, datos: { ...modalUsuario.datos, nombres: e.target.value } })}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:ring-1 focus:ring-ocean-500 focus:outline-none"
+                    className="w-full bg-[#F6F8F7] border border-[#0E6B7E]/20 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-[#0E6B7E] focus:outline-none text-[#0B192C]"
                   />
                 </div>
                 <div>
@@ -2273,7 +2279,7 @@ export default function MozosAdminView() {
                     required
                     value={modalUsuario.datos.apellidos}
                     onChange={e => setModalUsuario({ ...modalUsuario, datos: { ...modalUsuario.datos, apellidos: e.target.value } })}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:ring-1 focus:ring-ocean-500 focus:outline-none"
+                    className="w-full bg-[#F6F8F7] border border-[#0E6B7E]/20 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-[#0E6B7E] focus:outline-none text-[#0B192C]"
                   />
                 </div>
               </div>
@@ -2286,7 +2292,7 @@ export default function MozosAdminView() {
                   value={modalUsuario.datos.email}
                   onChange={e => setModalUsuario({ ...modalUsuario, datos: { ...modalUsuario.datos, email: e.target.value } })}
                   placeholder="usuario@cevicheria.com"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:ring-1 focus:ring-ocean-500 focus:outline-none"
+                  className="w-full bg-[#F6F8F7] border border-[#0E6B7E]/20 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-[#0E6B7E] focus:outline-none text-[#0B192C]"
                 />
               </div>
 
@@ -2298,7 +2304,7 @@ export default function MozosAdminView() {
                   value={modalUsuario.datos.password}
                   onChange={e => setModalUsuario({ ...modalUsuario, datos: { ...modalUsuario.datos, password: e.target.value } })}
                   placeholder="••••••••"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:ring-1 focus:ring-ocean-500 focus:outline-none"
+                  className="w-full bg-[#F6F8F7] border border-[#0E6B7E]/20 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-[#0E6B7E] focus:outline-none text-[#0B192C]"
                 />
               </div>
 
@@ -2307,7 +2313,7 @@ export default function MozosAdminView() {
                 <select
                   value={modalUsuario.datos.rol}
                   onChange={e => setModalUsuario({ ...modalUsuario, datos: { ...modalUsuario.datos, rol: e.target.value } })}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 focus:ring-1 focus:ring-ocean-500 focus:outline-none"
+                  className="w-full bg-[#F6F8F7] border border-[#0E6B7E]/20 rounded-xl px-3 py-2 text-xs font-bold text-[#0B192C] focus:ring-2 focus:ring-[#0E6B7E] focus:outline-none"
                 >
                   <option value="MOZO">MOZO (Atención en mesas)</option>
                   <option value="CAJERO">CAJERO (Cobros y caja)</option>
@@ -2321,13 +2327,13 @@ export default function MozosAdminView() {
                 <button
                   type="button"
                   onClick={() => setModalUsuario({ abierto: false, datos: {} })}
-                  className="flex-1 bg-slate-100 text-slate-700 font-bold py-2.5 rounded-xl text-xs"
+                  className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 rounded-xl text-xs transition"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 bg-ocean-600 hover:bg-ocean-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-md"
+                  className="flex-1 bg-[#84CC16] hover:bg-[#65a30d] text-[#0B192C] font-black py-2.5 rounded-xl text-xs shadow-md transition"
                 >
                   Crear Usuario
                 </button>

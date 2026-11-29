@@ -12,7 +12,7 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <div className="min-h-screen bg-slate-50 text-slate-800">
+        <div className="min-h-screen bg-[#F6F8F7] text-[#0B192C]">
           <Routes>
             {/* Raíz aislada según estado de sesión */}
             <Route path="/" element={<HomeRedirect />} />

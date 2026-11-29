@@ -2,10 +2,85 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --color-arena: #F6F8F7;
+  --color-petroleo: #0E6B7E;
+  --color-marino: #0B192C;
+  --color-limon: #84CC16;
+  --color-dorado: #F59E0B;
+}
+
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  background-color: #f8fafc;
+  background-color: #F6F8F7;
+  color: #0B192C;
+}
+
+/* ============================================================== */
+/* IDENTIDAD RETRO COSTERA MARINA - CEVICHERÍA "SIN ESPINAS"      */
+/* ============================================================== */
+
+/* 1. Cenefas Ajedrezadas Marinas (CSS Puro) */
+.borde-ajedrez {
+  background: repeating-conic-gradient(#0E6B7E 0% 25%, #ffffff 0% 50%) 50% / 12px 12px;
+}
+
+.borde-ajedrez-sm {
+  background: repeating-conic-gradient(#0E6B7E 0% 25%, #ffffff 0% 50%) 50% / 8px 8px;
+}
+
+.borde-ajedrez-inv {
+  background: repeating-conic-gradient(#ffffff 0% 25%, #0E6B7E 0% 50%) 50% / 10px 10px;
+}
+
+/* 2. Tipografía Retro con Contorno Sólido */
+.titulo-retro {
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  -webkit-text-stroke: 1.5px #0B192C;
+  color: #F6F8F7;
+  text-shadow: 1px 1px 0px #0B192C;
+}
+
+.titulo-retro-lg {
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  -webkit-text-stroke: 1.8px #0B192C;
+  color: #F6F8F7;
+  text-shadow: 1.5px 1.5px 0px #0B192C;
+}
+
+/* 3. Tarjeta Costera Marina */
+.card-marina {
+  background-color: #ffffff;
+  border-radius: 1.25rem;
+  border: 1px solid rgba(14, 107, 126, 0.15);
+  box-shadow: 0 1px 3px 0 rgba(11, 25, 44, 0.06);
+}
+
+.card-marina-hover {
+  background-color: #ffffff;
+  border-radius: 1.25rem;
+  border: 1px solid rgba(14, 107, 126, 0.15);
+  box-shadow: 0 1px 3px 0 rgba(11, 25, 44, 0.06);
+  transition: all 0.2s ease;
+}
+
+.card-marina-hover:hover {
+  border-color: rgba(14, 107, 126, 0.4);
+  box-shadow: 0 4px 6px -1px rgba(14, 107, 126, 0.1);
+}
+
+/* 4. Utilidad de Scrollbar Oculto */
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
 }
 
 @keyframes toast-shrink {

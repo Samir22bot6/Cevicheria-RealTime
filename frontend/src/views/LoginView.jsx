@@ -60,101 +60,105 @@ export default function LoginView() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 flex flex-col justify-center items-center px-4 py-12">
+    <div className="min-h-screen bg-[#F6F8F7] flex flex-col justify-center items-center px-4 py-12">
       <div className="w-full max-w-md">
         {/* Cabecera */}
-        <div className="text-center mb-8">
-          <div className="inline-flex p-1 rounded-3xl bg-slate-800 border border-ocean-500/30 mb-3 shadow-lg">
+        <div className="text-center mb-6">
+          <div className="inline-flex p-1.5 rounded-full bg-white border-2 border-[#0E6B7E]/20 mb-3 shadow-md">
             <img
               src="/logo.jpg"
               alt="Sin Espinas"
-              className="w-16 h-16 rounded-2xl object-cover"
+              className="w-16 h-16 rounded-full object-cover"
             />
           </div>
-          <h1 className="text-2xl font-black text-white tracking-tight">Acceso de Personal</h1>
-          <p className="text-xs text-ocean-300 font-semibold mt-1 uppercase tracking-wider">
+          <h1 className="titulo-retro-lg text-slate-900 text-2xl tracking-wide">Acceso de Personal</h1>
+          <p className="text-xs text-[#0E6B7E] font-black mt-1 uppercase tracking-widest">
             CEVICHERÍA SIN ESPINAS
           </p>
-          <p className="text-[11px] text-slate-400">Sistema Interno de Gestión y Pantallas KDS</p>
+          <p className="text-[11px] text-slate-500 font-medium">Sistema Interno de Gestión y Pantallas KDS</p>
         </div>
 
-        {/* Tarjeta Login */}
-        <div className="bg-slate-800 border border-slate-700/80 rounded-3xl p-6 sm:p-8 shadow-2xl">
-          {error && (
-            <div className="mb-4 bg-rose-950/50 border border-rose-800 text-rose-300 text-xs rounded-xl p-3 flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
+        {/* Tarjeta Login con Cenefa */}
+        <div className="bg-white border border-[#0E6B7E]/20 rounded-3xl shadow-xl overflow-hidden">
+          <div className="h-3 w-full borde-ajedrez" />
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1">Correo Electrónico</label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@cevicheria.com"
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl pl-9 pr-3 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-ocean-500"
-                />
+          <div className="p-6 sm:p-8">
+            {error && (
+              <div className="mb-4 bg-rose-50 border border-rose-300 text-rose-800 text-xs rounded-xl p-3 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-600" />
+                <span>{error}</span>
               </div>
-            </div>
+            )}
 
-            <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1">Contraseña</label>
-              <div className="relative">
-                <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl pl-9 pr-3 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-ocean-500"
-                />
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Correo Electrónico</label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="admin@cevicheria.com"
+                    className="w-full bg-[#F6F8F7] border border-slate-200 rounded-xl pl-9 pr-3 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0E6B7E]"
+                  />
+                </div>
               </div>
-            </div>
 
-            <button
-              type="submit"
-              disabled={cargando}
-              className="w-full bg-ocean-600 hover:bg-ocean-500 disabled:opacity-50 text-white font-bold py-3 rounded-xl text-xs transition shadow-lg shadow-ocean-600/20 mt-2"
-            >
-              {cargando ? 'Iniciando Sesión...' : 'Entrar al Sistema'}
-            </button>
-          </form>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Contraseña</label>
+                <div className="relative">
+                  <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                  <input
+                    type="password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full bg-[#F6F8F7] border border-slate-200 rounded-xl pl-9 pr-3 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0E6B7E]"
+                  />
+                </div>
+              </div>
 
-          {/* Accesos rápidos de desarrollo */}
-          <div className="mt-6 pt-5 border-t border-slate-700/60">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-2 text-center">
-              Credenciales de Prueba (RBAC)
-            </span>
-            <div className="grid grid-cols-2 gap-2 text-[11px]">
               <button
-                type="button"
-                onClick={() => {
-                  setEmail('admin@cevicheria.com');
-                  setPassword('Admin123!');
-                }}
-                className="bg-slate-900 hover:bg-slate-700 border border-slate-700 text-slate-300 rounded-xl p-2 text-left"
+                type="submit"
+                disabled={cargando}
+                className="w-full bg-[#0E6B7E] hover:bg-[#0A5666] disabled:opacity-50 text-white font-black py-3 rounded-xl text-xs transition shadow-md shadow-[#0E6B7E]/20 mt-2 cursor-pointer active:scale-98"
               >
-                <strong className="block text-ocean-400">Admin General</strong>
-                admin@cevicheria.com
+                {cargando ? 'Iniciando Sesión...' : 'Entrar al Sistema'}
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setEmail('cocina@cevicheria.com');
-                  setPassword('Cocina123!');
-                }}
-                className="bg-slate-900 hover:bg-slate-700 border border-slate-700 text-slate-300 rounded-xl p-2 text-left"
-              >
-                <strong className="block text-amber-400">Jefe de Cocina</strong>
-                cocina@cevicheria.com
-              </button>
+            </form>
+
+            {/* Accesos rápidos de desarrollo */}
+            <div className="mt-6 pt-5 border-t border-slate-100">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-2 text-center">
+                Credenciales de Prueba (RBAC)
+              </span>
+              <div className="grid grid-cols-2 gap-2 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmail('admin@cevicheria.com');
+                    setPassword('Admin123!');
+                  }}
+                  className="bg-[#F6F8F7] hover:bg-[#E2F1F3] border border-[#0E6B7E]/20 text-slate-700 rounded-xl p-2.5 text-left transition cursor-pointer"
+                >
+                  <strong className="block text-[#0E6B7E]">Admin General</strong>
+                  admin@cevicheria.com
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmail('cocina@cevicheria.com');
+                    setPassword('Cocina123!');
+                  }}
+                  className="bg-[#F6F8F7] hover:bg-[#E2F1F3] border border-[#0E6B7E]/20 text-slate-700 rounded-xl p-2.5 text-left transition cursor-pointer"
+                >
+                  <strong className="block text-amber-600">Jefe de Cocina</strong>
+                  cocina@cevicheria.com
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -163,9 +167,9 @@ export default function LoginView() {
         <div className="mt-6 text-center">
           <button
             onClick={simularQrMesa7}
-            className="inline-flex items-center gap-2 bg-slate-800/80 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold px-4 py-2.5 rounded-full transition"
+            className="inline-flex items-center gap-2 bg-white hover:bg-[#E2F1F3] border border-[#0E6B7E]/30 text-[#0E6B7E] text-xs font-bold px-4 py-2.5 rounded-full transition shadow-xs cursor-pointer active:scale-95"
           >
-            <QrCode className="w-3.5 h-3.5 text-ocean-400" />
+            <QrCode className="w-3.5 h-3.5 text-[#0E6B7E]" />
             Simular Escaneo QR Mesa M-07 (Comensal)
           </button>
         </div>

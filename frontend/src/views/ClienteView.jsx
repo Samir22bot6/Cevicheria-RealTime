@@ -1257,30 +1257,35 @@ export default function ClienteView() {
             >
               ← Volver a la Carta
             </button>
-            <div className="bg-[#0B192C] border border-slate-700/60 rounded-2xl p-3 mb-2.5 flex items-center justify-between text-xs text-white shadow-sm flex-shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-lime-500/20 border border-[#84CC16]/40 flex items-center justify-center">
-                  <ChefHat className="w-5 h-5 text-[#84CC16]" />
+
+            {/* Cabecera en Azul Petróleo con Borde Ajedrezado */}
+            <div className="bg-[#0E6B7E] rounded-2xl overflow-hidden shadow-sm flex-shrink-0 mb-2.5">
+              <div className="p-3 flex items-center justify-between text-xs text-white">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-white/20 border border-white/30 flex items-center justify-center">
+                    <ChefHat className="w-5 h-5 text-white" />
+                  </div>
+                  <div>
+                    <span className="font-black text-sm block tracking-wide">Don Lucho</span>
+                    <span className="text-cyan-100 text-[10px]">Maestro Cevichero • Barra SIN ESPINAS</span>
+                  </div>
                 </div>
-                <div>
-                  <span className="font-black text-sm block tracking-wide">Don Lucho</span>
-                  <span className="text-slate-300 text-[10px]">Maestro Cevichero • Barra SIN ESPINAS</span>
-                </div>
+                <span className="text-[10px] font-bold text-[#84CC16] bg-[#0B192C]/40 px-2.5 py-1 rounded-full border border-[#84CC16]/40 flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#84CC16] animate-pulse"></span>
+                  En línea • Responde al toque
+                </span>
               </div>
-              <span className="text-[10px] font-bold text-[#84CC16] bg-[#84CC16]/10 px-2.5 py-0.5 rounded-full border border-[#84CC16]/30 flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#84CC16] animate-pulse"></span>
-                Al toque
-              </span>
+              <div className="h-2 w-full borde-ajedrez" />
             </div>
 
             {/* Chips de Inicio Rápido */}
-            <div className="flex gap-2 overflow-x-auto pb-2 mb-2 no-scrollbar flex-shrink-0">
+            <div className="flex gap-2 overflow-x-auto pb-2 mb-2 scrollbar-none flex-shrink-0">
               {CHIPS_INICIO_RAPIDO.map(sugerencia => (
                 <button
                   key={sugerencia}
                   disabled={consultandoIa}
                   onClick={() => enviarPreguntaIa(null, sugerencia)}
-                  className="whitespace-nowrap bg-ocean-50 text-ocean-900 text-[11px] font-bold px-3 py-1.5 rounded-full border border-ocean-200 hover:bg-ocean-100 transition flex-shrink-0 cursor-pointer disabled:opacity-50 active:scale-95 shadow-2xs"
+                  className="whitespace-nowrap bg-[#E2F1F3] text-[#0E6B7E] text-[11px] font-bold px-3 py-1.5 rounded-full border border-[#0E6B7E]/20 hover:bg-[#D1E9EC] transition flex-shrink-0 cursor-pointer disabled:opacity-50 active:scale-95 shadow-2xs"
                 >
                   🐟 {sugerencia}
                 </button>
@@ -1297,14 +1302,14 @@ export default function ClienteView() {
                   <div
                     className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
                       m.remitente === 'usuario'
-                        ? 'bg-ocean-600 text-white rounded-tr-none shadow-sm'
-                        : 'bg-slate-100 text-slate-800 rounded-tl-none border border-slate-200'
+                        ? 'bg-[#0B192C] text-white rounded-tr-none shadow-sm'
+                        : 'bg-white text-[#0B192C] rounded-tl-none border border-[#0E6B7E]/20 shadow-xs'
                     }`}
                   >
                     {m.texto}
                   </div>
 
-                  {/* Tarjeta de combo sugerido por Don Lucho (Paleta #0B192C y #84CC16) */}
+                  {/* Tarjeta de combo sugerido por Don Lucho */}
                   {m.remitente === 'ia' && m.items_sugeridos && m.items_sugeridos.length > 0 && (
                     <div className="mt-2 w-full max-w-[95%] bg-[#0B192C] text-white border border-[#84CC16]/40 rounded-2xl p-3.5 shadow-lg animate-in fade-in slide-in-from-bottom-2">
                       <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-700/80">
@@ -1353,7 +1358,7 @@ export default function ClienteView() {
                                   setCarrito(prev => [...prev, itemCarrito]);
                                   showToast('success', 'Plato agregado', `Se agregó 1x ${item.nombre_plato} al carrito`);
                                 }}
-                                className="p-1 rounded-lg bg-lime-500 hover:bg-lime-600 text-ocean-950 transition flex items-center justify-center cursor-pointer shadow-xs active:scale-95"
+                                className="p-1 rounded-lg bg-[#84CC16] hover:bg-lime-500 text-[#0B192C] transition flex items-center justify-center cursor-pointer shadow-xs active:scale-95"
                                 title={`Agregar 1x ${item.nombre_plato}`}
                               >
                                 <Plus className="w-3.5 h-3.5 font-bold stroke-[3]" />
@@ -1363,7 +1368,7 @@ export default function ClienteView() {
                         ))}
                       </div>
 
-                      {/* Subtotal y Botón Principal Agregar Todo */}
+                      {/* Subtotal y Botón Principal Agregar Todo en Verde Limón */}
                       <div className="border-t border-slate-700/80 pt-2.5 flex items-center justify-between text-xs font-bold">
                         <span className="text-slate-300">Total estimado:</span>
                         <span className="text-sm font-black text-white">S/ {Number(m.total_estimado || 0).toFixed(2)}</span>
@@ -1385,7 +1390,7 @@ export default function ClienteView() {
                           setCarrito(prev => [...prev, ...nuevosItems]);
                           showToast('success', '🛒 Combo agregado', '¡Todos los platos de Don Lucho fueron agregados al carrito!');
                         }}
-                        className="mt-2.5 w-full bg-[#84CC16] hover:bg-lime-500 text-ocean-950 font-black py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-md transition cursor-pointer active:scale-98"
+                        className="mt-2.5 w-full bg-[#84CC16] hover:bg-lime-500 text-[#0B192C] font-black py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-md transition cursor-pointer active:scale-98"
                       >
                         <ShoppingCart className="w-4 h-4 stroke-[2.5]" />
                         Agregar todo al carrito (S/ {Number(m.total_estimado || 0).toFixed(2)})
@@ -1588,112 +1593,116 @@ export default function ClienteView() {
       {/* ================= MODAL DE PERSONALIZACIÓN DE PLATO ================= */}
       {platoModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl max-h-[85vh] overflow-y-auto p-5 animate-in slide-in-from-bottom">
-            <div className="flex justify-between items-start mb-3">
+          <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl max-h-[85vh] overflow-hidden shadow-2xl border border-[#0E6B7E]/20 animate-in slide-in-from-bottom flex flex-col">
+            {/* Cabecera con Cenefa Ajedrezada */}
+            <div className="bg-[#F6F8F7] px-5 pt-4 pb-3 flex justify-between items-start">
               <div>
-                <h3 className="font-extrabold text-slate-800 text-lg">{platoModal.nombre}</h3>
-                <span className="text-ocean-600 font-extrabold text-sm">
+                <h3 className="titulo-retro text-slate-900 text-base sm:text-lg">{platoModal.nombre}</h3>
+                <span className="text-[#0E6B7E] font-black text-sm">
                   S/ {Number(platoModal.precio_base).toFixed(2)}
                 </span>
               </div>
               <button
                 onClick={() => setPlatoModal(null)}
-                className="p-1 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200"
+                className="p-1 rounded-full bg-slate-200 text-slate-600 hover:bg-slate-300 transition cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
+            <div className="h-2 w-full borde-ajedrez" />
 
-            <p className="text-xs text-slate-500 mb-4">{platoModal.descripcion}</p>
+            <div className="p-5 overflow-y-auto space-y-4 flex-1">
+              <p className="text-xs text-slate-500 leading-relaxed">{platoModal.descripcion}</p>
 
-            {/* Grupos de Opciones */}
-            <div className="space-y-4 mb-4">
-              {platoModal.grupos_opciones?.map(grupo => {
-                const opciones = grupo.opciones || grupo.opciones_personalizacion || [];
-                return (
-                  <div key={grupo.id_grupo_opcion} className="border-t border-slate-100 pt-3">
-                    <div className="flex justify-between items-center mb-2">
-                      <span className="text-xs font-bold text-slate-700">{grupo.nombre}</span>
-                      <span className="text-[10px] text-slate-400">
-                        {grupo.es_obligatorio ? 'Obligatorio' : 'Opcional'}
-                      </span>
-                    </div>
+              {/* Grupos de Opciones */}
+              <div className="space-y-4">
+                {platoModal.grupos_opciones?.map(grupo => {
+                  const opciones = grupo.opciones || grupo.opciones_personalizacion || [];
+                  return (
+                    <div key={grupo.id_grupo_opcion} className="border-t border-slate-100 pt-3">
+                      <div className="flex justify-between items-center mb-2">
+                        <span className="text-xs font-bold text-slate-800">{grupo.nombre}</span>
+                        <span className="text-[10px] text-slate-400 font-semibold">
+                          {grupo.es_obligatorio ? 'Obligatorio' : 'Opcional'}
+                        </span>
+                      </div>
 
-                    <div className="space-y-1.5">
-                      {opciones.map(op => {
-                        const seleccionada = opcionesElegidas.includes(op.id_opcion);
-                        return (
-                          <div
-                            key={op.id_opcion}
-                            onClick={() => alternarOpcion(grupo, op.id_opcion)}
-                            className={`flex justify-between items-center p-2.5 rounded-xl border text-xs cursor-pointer transition ${
-                              seleccionada
-                                ? 'border-ocean-500 bg-ocean-50/70 text-ocean-900 font-medium'
-                                : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-                            }`}
-                          >
-                            <span>{op.nombre}</span>
-                            <div className="flex items-center gap-2">
-                              {Number(op.precio_adicional) > 0 && (
-                                <span className="text-[11px] text-slate-500">
-                                  +S/ {Number(op.precio_adicional).toFixed(2)}
-                                </span>
-                              )}
-                              <div
-                                className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                                  seleccionada ? 'border-ocean-600 bg-ocean-600' : 'border-slate-300'
-                                }`}
-                              >
-                                {seleccionada && <span className="w-1.5 h-1.5 rounded-full bg-white"></span>}
+                      <div className="space-y-1.5">
+                        {opciones.map(op => {
+                          const seleccionada = opcionesElegidas.includes(op.id_opcion);
+                          return (
+                            <div
+                              key={op.id_opcion}
+                              onClick={() => alternarOpcion(grupo, op.id_opcion)}
+                              className={`flex justify-between items-center p-2.5 rounded-xl border text-xs cursor-pointer transition ${
+                                seleccionada
+                                  ? 'border-[#0E6B7E] bg-[#E2F1F3] text-[#0E6B7E] font-bold shadow-xs'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:border-[#0E6B7E]/40'
+                              }`}
+                            >
+                              <span>{op.nombre}</span>
+                              <div className="flex items-center gap-2">
+                                {Number(op.precio_adicional) > 0 && (
+                                  <span className="text-[11px] text-slate-500 font-semibold">
+                                    +S/ {Number(op.precio_adicional).toFixed(2)}
+                                  </span>
+                                )}
+                                <div
+                                  className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                                    seleccionada ? 'border-[#0E6B7E] bg-[#0E6B7E]' : 'border-slate-300'
+                                  }`}
+                                >
+                                  {seleccionada && <span className="w-1.5 h-1.5 rounded-full bg-white"></span>}
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
+                      </div>
                     </div>
+                  );
+                })}
+
+                {/* Observaciones */}
+                <div className="border-t border-slate-100 pt-3">
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Notas especiales</label>
+                  <input
+                    type="text"
+                    value={obsItem}
+                    onChange={e => setObsItem(e.target.value)}
+                    placeholder="Ej: poco culantro, cebolla bien lavada..."
+                    className="w-full bg-[#F6F8F7] border border-slate-200 rounded-xl px-3 py-2 text-xs focus:ring-1 focus:ring-[#0E6B7E] focus:outline-none"
+                  />
+                </div>
+
+                {/* Cantidad */}
+                <div className="flex justify-between items-center border-t border-slate-100 pt-3">
+                  <span className="text-xs font-bold text-slate-700">Cantidad</span>
+                  <div className="flex items-center gap-3 bg-[#E2F1F3] rounded-xl px-3 py-1">
+                    <button
+                      onClick={() => setCantidadItem(Math.max(1, cantidadItem - 1))}
+                      className="text-[#0E6B7E] hover:text-[#0B192C] font-bold cursor-pointer"
+                    >
+                      <Minus className="w-4 h-4" />
+                    </button>
+                    <span className="font-black text-xs text-[#0B192C]">{cantidadItem}</span>
+                    <button
+                      onClick={() => setCantidadItem(cantidadItem + 1)}
+                      className="text-[#0E6B7E] hover:text-[#0B192C] font-bold cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
                   </div>
-                );
-              })}
-
-              {/* Observaciones */}
-              <div className="border-t border-slate-100 pt-3">
-                <label className="text-xs font-bold text-slate-700 block mb-1">Notas especiales</label>
-                <input
-                  type="text"
-                  value={obsItem}
-                  onChange={e => setObsItem(e.target.value)}
-                  placeholder="Ej: poco culantro, cebolla bien lavada..."
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:ring-1 focus:ring-ocean-500 focus:outline-none"
-                />
-              </div>
-
-              {/* Cantidad */}
-              <div className="flex justify-between items-center border-t border-slate-100 pt-3">
-                <span className="text-xs font-bold text-slate-700">Cantidad</span>
-                <div className="flex items-center gap-3 bg-slate-100 rounded-xl px-3 py-1">
-                  <button
-                    onClick={() => setCantidadItem(Math.max(1, cantidadItem - 1))}
-                    className="text-slate-600 hover:text-slate-900"
-                  >
-                    <Minus className="w-4 h-4" />
-                  </button>
-                  <span className="font-bold text-xs">{cantidadItem}</span>
-                  <button
-                    onClick={() => setCantidadItem(cantidadItem + 1)}
-                    className="text-slate-600 hover:text-slate-900"
-                  >
-                    <Plus className="w-4 h-4" />
-                  </button>
                 </div>
               </div>
-            </div>
 
-            <button
-              onClick={agregarAlCarrito}
-              className="w-full bg-ocean-600 hover:bg-ocean-700 text-white font-bold py-3 rounded-xl text-xs shadow-md transition"
-            >
-              Agregar a mi Pedido
-            </button>
+              <button
+                onClick={agregarAlCarrito}
+                className="w-full bg-[#84CC16] hover:bg-lime-500 text-[#0B192C] font-black py-3 rounded-2xl text-xs shadow-md transition cursor-pointer active:scale-98"
+              >
+                Agregar a mi Pedido
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1703,16 +1712,16 @@ export default function ClienteView() {
       {/* ============================================================== */}
       {mostrarModalCheckoutSimulado && (
         <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-sm rounded-3xl p-5 shadow-2xl animate-in zoom-in-95 border border-slate-100 max-h-[92vh] overflow-y-auto">
-            {/* Header del Modal */}
-            <div className="flex justify-between items-center mb-3">
+          <div className="bg-white w-full max-w-sm rounded-3xl shadow-2xl animate-in zoom-in-95 border border-[#0E6B7E]/20 max-h-[92vh] overflow-hidden flex flex-col">
+            {/* Header del Modal con Cenefa */}
+            <div className="bg-[#F6F8F7] px-5 pt-4 pb-3 flex justify-between items-center">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-700">
+                <div className="w-8 h-8 rounded-full bg-[#E2F1F3] flex items-center justify-center text-[#0E6B7E]">
                   <CreditCard className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-black text-slate-900 text-sm">Simulación de Checkout</h3>
-                  <span className="text-[10px] text-slate-400 font-semibold block leading-none">Mesa {sesion?.numero_mesa || 'M-??'}</span>
+                  <h3 className="titulo-retro text-slate-900 text-sm">Simulación de Checkout</h3>
+                  <span className="text-[10px] text-slate-500 font-bold block leading-none">Mesa {sesion?.numero_mesa || 'M-??'}</span>
                 </div>
               </div>
               <button
@@ -1723,140 +1732,143 @@ export default function ClienteView() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+            <div className="h-2 w-full borde-ajedrez" />
 
-            {/* Selector de Tipo de Pago (Pestaña Dual) */}
-            <div className="flex bg-slate-100 p-1 rounded-2xl mb-4 border border-slate-200">
-              <button
-                type="button"
-                onClick={() => setPestanaModalCheckout('digital')}
-                className={`flex-1 py-2 px-1 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer ${
-                  pestanaModalCheckout === 'digital'
-                    ? 'bg-white text-emerald-700 shadow-sm border border-slate-200'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <Zap className="w-3.5 h-3.5 text-lime-500" />
-                Pago Digital
-              </button>
-              <button
-                type="button"
-                onClick={() => setPestanaModalCheckout('caja')}
-                className={`flex-1 py-2 px-1 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer ${
-                  pestanaModalCheckout === 'caja'
-                    ? 'bg-white text-ocean-700 shadow-sm border border-slate-200'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <FileText className="w-3.5 h-3.5 text-ocean-600" />
-                Pagar en Caja
-              </button>
-            </div>
+            <div className="p-5 overflow-y-auto space-y-4 flex-1">
+              {/* Selector de Tipo de Pago (Pestaña Dual) */}
+              <div className="flex bg-[#F6F8F7] p-1 rounded-2xl border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setPestanaModalCheckout('digital')}
+                  className={`flex-1 py-2 px-1 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                    pestanaModalCheckout === 'digital'
+                      ? 'bg-[#0E6B7E] text-white shadow-sm'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <Zap className="w-3.5 h-3.5 text-lime-400" />
+                  Pago Digital
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPestanaModalCheckout('caja')}
+                  className={`flex-1 py-2 px-1 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                    pestanaModalCheckout === 'caja'
+                      ? 'bg-[#0E6B7E] text-white shadow-sm'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  Pagar en Caja
+                </button>
+              </div>
 
-            {/* Total a Pagar Resumido */}
-            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 mb-4 text-center">
-              <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider block">Total a Pagar</span>
-              <p className="text-2xl font-black text-slate-900">
-                S/ {(carrito.length > 0 ? totalCarrito : (cuenta?.saldo_pendiente || 0)).toFixed(2)}
-              </p>
-              {carrito.length > 0 && (
-                <span className="text-[10px] text-ocean-600 font-semibold">{carrito.length} plato(s) en comanda</span>
+              {/* Total a Pagar Resumido */}
+              <div className="bg-[#F6F8F7] border border-[#0E6B7E]/15 rounded-2xl p-3 text-center">
+                <span className="text-[11px] text-slate-500 font-bold uppercase tracking-wider block">Total a Pagar</span>
+                <p className="text-2xl font-black text-slate-900">
+                  S/ {(carrito.length > 0 ? totalCarrito : (cuenta?.saldo_pendiente || 0)).toFixed(2)}
+                </p>
+                {carrito.length > 0 && (
+                  <span className="text-[10px] text-[#0E6B7E] font-bold">{carrito.length} plato(s) en comanda</span>
+                )}
+              </div>
+
+              {/* CONTENIDO 1: PAGO DIGITAL SIMULADO */}
+              {pestanaModalCheckout === 'digital' && (
+                <div className="space-y-3">
+                  <p className="text-xs text-slate-500 text-center leading-relaxed">
+                    Aprobación en <strong>1 clic</strong> sin pasarela real para presentación académica.
+                  </p>
+
+                  <div className="space-y-2">
+                    {[
+                      { id: 'YAPE_DEMO', label: '📱 Yape (Simulado)', desc: 'Envío simulado sin saldo real' },
+                      { id: 'PLIN_DEMO', label: '📱 Plin (Simulado)', desc: 'Envío simulado sin saldo real' },
+                      { id: 'TARJETA_DEMO', label: '💳 Tarjeta Débito/Crédito', desc: 'Simulación de cobro inmediato' }
+                    ].map(m => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setMetodoPagoDigital(m.id)}
+                        className={`w-full py-2.5 px-3 rounded-xl text-xs font-bold transition border flex items-center justify-between cursor-pointer ${
+                          metodoPagoDigital === m.id
+                            ? 'bg-[#E2F1F3] text-[#0E6B7E] border-[#0E6B7E] shadow-xs'
+                            : 'bg-[#F6F8F7] text-slate-700 border-slate-200 hover:border-[#0E6B7E]/30'
+                        }`}
+                      >
+                        <div className="text-left">
+                          <span className="block font-black">{m.label}</span>
+                          <span className="text-[10px] font-normal text-slate-500">{m.desc}</span>
+                        </div>
+                        {metodoPagoDigital === m.id && <Check className="w-4 h-4 text-[#0E6B7E]" />}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={confirmarPagoDigitalSimulado}
+                    disabled={procesandoPagoSimulado}
+                    className="w-full mt-2 bg-[#84CC16] hover:bg-lime-500 disabled:opacity-50 text-[#0B192C] font-black py-3.5 px-4 rounded-2xl text-xs sm:text-sm transition shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-98"
+                  >
+                    <Zap className="w-4 h-4 fill-current text-[#0B192C]" />
+                    {procesandoPagoSimulado ? 'Aprobando y enviando...' : 'Confirmar Pago y Enviar a Cocina'}
+                  </button>
+                </div>
               )}
+
+              {/* CONTENIDO 2: PAGO EN CAJA PRESENCIAL */}
+              {pestanaModalCheckout === 'caja' && (
+                <div className="space-y-3">
+                  <p className="text-xs text-slate-500 text-center leading-relaxed">
+                    Genera tu ticket con código corto para dictarlo y pagar en efectivo o POS físico en caja.
+                  </p>
+
+                  <div className="space-y-2">
+                    {[
+                      { id: 'EFECTIVO', label: '💵 Pago en Efectivo', desc: 'Pagar billetes/monedas en caja' },
+                      { id: 'POS_FISICO', label: '💳 Tarjeta en POS Físico', desc: 'Pagar con terminal POS en caja' }
+                    ].map(m => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setMetodoPagoCaja(m.id)}
+                        className={`w-full py-2.5 px-3 rounded-xl text-xs font-bold transition border flex items-center justify-between cursor-pointer ${
+                          metodoPagoCaja === m.id
+                            ? 'bg-[#E2F1F3] text-[#0E6B7E] border-[#0E6B7E] shadow-xs'
+                            : 'bg-[#F6F8F7] text-slate-700 border-slate-200 hover:border-[#0E6B7E]/30'
+                        }`}
+                      >
+                        <div className="text-left">
+                          <span className="block font-black">{m.label}</span>
+                          <span className="text-[10px] font-normal text-slate-500">{m.desc}</span>
+                        </div>
+                        {metodoPagoCaja === m.id && <Check className="w-4 h-4 text-[#0E6B7E]" />}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={generarTicketCajaPresencial}
+                    disabled={procesandoPagoSimulado}
+                    className="w-full mt-2 bg-[#0E6B7E] hover:bg-[#0A5666] disabled:opacity-50 text-white font-black py-3.5 px-4 rounded-2xl text-xs sm:text-sm transition shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-98"
+                  >
+                    <FileText className="w-4 h-4" />
+                    {procesandoPagoSimulado ? 'Generando ticket...' : 'Generar Ticket para Pagar en Caja'}
+                  </button>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setMostrarModalCheckoutSimulado(false)}
+                className="w-full text-xs text-slate-400 hover:text-slate-600 font-bold py-2 mt-1 cursor-pointer"
+              >
+                Cancelar y volver
+              </button>
             </div>
-
-            {/* CONTENIDO 1: PAGO DIGITAL SIMULADO */}
-            {pestanaModalCheckout === 'digital' && (
-              <div className="space-y-3">
-                <p className="text-xs text-slate-500 text-center leading-relaxed">
-                  Aprobación en <strong>1 clic</strong> sin pasarela real para presentación académica.
-                </p>
-
-                <div className="space-y-2">
-                  {[
-                    { id: 'YAPE_DEMO', label: '📱 Yape (Simulado)', desc: 'Envío simulado sin saldo real' },
-                    { id: 'PLIN_DEMO', label: '📱 Plin (Simulado)', desc: 'Envío simulado sin saldo real' },
-                    { id: 'TARJETA_DEMO', label: '💳 Tarjeta Débito/Crédito', desc: 'Simulación de cobro inmediato' }
-                  ].map(m => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => setMetodoPagoDigital(m.id)}
-                      className={`w-full py-2.5 px-3 rounded-xl text-xs font-bold transition border flex items-center justify-between cursor-pointer ${
-                        metodoPagoDigital === m.id
-                          ? 'bg-emerald-50 text-emerald-950 border-emerald-500 shadow-sm'
-                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-emerald-300'
-                      }`}
-                    >
-                      <div className="text-left">
-                        <span className="block">{m.label}</span>
-                        <span className="text-[10px] font-normal text-slate-400">{m.desc}</span>
-                      </div>
-                      {metodoPagoDigital === m.id && <Check className="w-4 h-4 text-emerald-600" />}
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={confirmarPagoDigitalSimulado}
-                  disabled={procesandoPagoSimulado}
-                  className="w-full mt-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black py-3.5 px-4 rounded-2xl text-xs sm:text-sm transition shadow-lg shadow-emerald-700/20 flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Zap className="w-4 h-4 fill-current text-lime-300" />
-                  {procesandoPagoSimulado ? 'Aprobando y enviando...' : 'Confirmar Pago y Enviar a Cocina'}
-                </button>
-              </div>
-            )}
-
-            {/* CONTENIDO 2: PAGO EN CAJA PRESENCIAL */}
-            {pestanaModalCheckout === 'caja' && (
-              <div className="space-y-3">
-                <p className="text-xs text-slate-500 text-center leading-relaxed">
-                  Genera tu ticket con código corto para dictarlo y pagar en efectivo o POS físico en caja.
-                </p>
-
-                <div className="space-y-2">
-                  {[
-                    { id: 'EFECTIVO', label: '💵 Pago en Efectivo', desc: 'Pagar billetes/monedas en caja' },
-                    { id: 'POS_FISICO', label: '💳 Tarjeta en POS Físico', desc: 'Pagar con terminal POS en caja' }
-                  ].map(m => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => setMetodoPagoCaja(m.id)}
-                      className={`w-full py-2.5 px-3 rounded-xl text-xs font-bold transition border flex items-center justify-between cursor-pointer ${
-                        metodoPagoCaja === m.id
-                          ? 'bg-ocean-50 text-ocean-950 border-ocean-500 shadow-sm'
-                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-ocean-300'
-                      }`}
-                    >
-                      <div className="text-left">
-                        <span className="block">{m.label}</span>
-                        <span className="text-[10px] font-normal text-slate-400">{m.desc}</span>
-                      </div>
-                      {metodoPagoCaja === m.id && <Check className="w-4 h-4 text-ocean-600" />}
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={generarTicketCajaPresencial}
-                  disabled={procesandoPagoSimulado}
-                  className="w-full mt-2 bg-ocean-700 hover:bg-ocean-800 disabled:opacity-50 text-white font-black py-3.5 px-4 rounded-2xl text-xs sm:text-sm transition shadow-lg shadow-ocean-800/20 flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <FileText className="w-4 h-4" />
-                  {procesandoPagoSimulado ? 'Generando ticket...' : 'Generar Ticket para Pagar en Caja'}
-                </button>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setMostrarModalCheckoutSimulado(false)}
-              className="w-full text-xs text-slate-400 hover:text-slate-600 font-bold py-2 mt-2 cursor-pointer"
-            >
-              Cancelar y volver
-            </button>
           </div>
         </div>
       )}
@@ -1866,34 +1878,36 @@ export default function ClienteView() {
       {/* ============================================================== */}
       {mostrarModalTicketCaja && ticketCajaGenerado && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl animate-in zoom-in-95 border border-slate-200 max-h-[92vh] overflow-y-auto">
-            {/* Header del Ticket */}
-            <div className="text-center pb-3 border-b border-dashed border-slate-200 mb-4">
-              <span className="text-[10px] font-extrabold tracking-widest text-ocean-600 uppercase block">CEVICHERÍA SIN ESPINAS</span>
-              <h3 className="text-base font-black text-slate-900 mt-0.5">TICKET DE COBRO EN CAJA</h3>
-              <p className="text-[11px] text-slate-400 mt-0.5">
+          <div className="bg-white w-full max-w-sm rounded-3xl shadow-2xl animate-in zoom-in-95 border border-[#0E6B7E]/20 max-h-[92vh] overflow-hidden flex flex-col">
+            {/* Header del Ticket con Cenefa */}
+            <div className="bg-[#F6F8F7] px-6 pt-5 pb-3 text-center border-b border-dashed border-slate-200">
+              <span className="text-[10px] font-black tracking-widest text-[#0E6B7E] uppercase block">CEVICHERÍA SIN ESPINAS</span>
+              <h3 className="titulo-retro text-base text-slate-900 mt-1">TICKET DE COBRO EN CAJA</h3>
+              <p className="text-[11px] text-slate-500 font-semibold mt-0.5">
                 Mesa {sesion?.numero_mesa || 'M-??'} • {ticketCajaGenerado.fecha || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </p>
             </div>
+            <div className="h-2 w-full borde-ajedrez" />
 
-            {/* Código Grande de Ticket */}
-            <div className="text-center my-4">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">CÓDIGO DE CAJA</span>
-              <div className="bg-slate-100 border-2 border-dashed border-ocean-300 rounded-2xl p-3.5 mb-2 flex items-center justify-center gap-3">
-                <span className="text-3xl font-mono font-black text-ocean-950 tracking-wider">
-                  {ticketCajaGenerado.codigo_ticket || ticketCajaGenerado.numero_ticket}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => copiarCodigo(ticketCajaGenerado.codigo_ticket || ticketCajaGenerado.numero_ticket)}
-                  className="p-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 shadow-sm transition cursor-pointer"
-                  title="Copiar código"
-                >
-                  {codigoCopiado ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
-                </button>
+            <div className="p-6 overflow-y-auto space-y-4 flex-1">
+              {/* Código Grande de Ticket */}
+              <div className="text-center my-2">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">CÓDIGO DE CAJA</span>
+                <div className="bg-[#E2F1F3]/60 border-2 border-dashed border-[#0E6B7E]/40 rounded-2xl p-3.5 mb-2 flex items-center justify-center gap-3">
+                  <span className="text-3xl font-mono font-black text-[#0B192C] tracking-wider">
+                    {ticketCajaGenerado.codigo_ticket || ticketCajaGenerado.numero_ticket}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => copiarCodigo(ticketCajaGenerado.codigo_ticket || ticketCajaGenerado.numero_ticket)}
+                    className="p-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 shadow-sm transition cursor-pointer"
+                    title="Copiar código"
+                  >
+                    {codigoCopiado ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                  </button>
+                </div>
+                <span className="text-[10px] text-slate-500 font-medium">Dicta o muestra este código al cajero</span>
               </div>
-              <span className="text-[10px] text-slate-500 font-medium">Dicta o muestra este código al cajero</span>
-            </div>
 
             {/* Estado del Ticket */}
             <div className="mb-4">
@@ -1950,11 +1964,12 @@ export default function ClienteView() {
                   setMostrarModalTicketCaja(false);
                   setPestana('cuenta');
                 }}
-                className="w-full bg-ocean-700 hover:bg-ocean-800 text-white font-extrabold py-3 px-4 rounded-2xl text-xs transition shadow-md flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full bg-[#0E6B7E] hover:bg-[#0c5665] text-white font-extrabold py-3 px-4 rounded-2xl text-xs transition shadow-md flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Check className="w-4 h-4" />
                 Cerrar y Ver Seguimiento en Vivo
               </button>
+            </div>
             </div>
           </div>
         </div>
@@ -2162,11 +2177,12 @@ export default function ClienteView() {
       {/* ================= MODAL FILTRO RESEÑAS ================= */}
       {mostrarModalResena && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-sm rounded-2xl p-5 shadow-2xl text-center">
+          <div className="bg-white w-full max-w-sm rounded-2xl p-5 shadow-2xl text-center border-2 border-[#0E6B7E]/20 relative overflow-hidden">
+            <div className="borde-ajedrez h-2 -mx-5 -mt-5 mb-4" />
             {!resultadoResena ? (
               <>
-                <h3 className="font-extrabold text-slate-800 text-lg mb-1">¿Cómo estuvo tu experiencia?</h3>
-                <p className="text-xs text-slate-500 mb-4">Tu opinión nos ayuda a mantener el toque fresco de Sin Espinas</p>
+                <h3 className="font-black text-[#0B192C] text-lg mb-1 uppercase tracking-wide">¿Cómo estuvo tu experiencia?</h3>
+                <p className="text-xs text-slate-500 mb-4">Tu opinión nos ayuda a mantener el toque fresco y bravazo de Sin Espinas</p>
 
                 <div className="flex justify-center gap-2 mb-4">
                   {[1, 2, 3, 4, 5].map(estrella => (
@@ -2188,19 +2204,19 @@ export default function ClienteView() {
                   value={comentarioResena}
                   onChange={e => setComentarioResena(e.target.value)}
                   placeholder="Déjanos un comentario sobre el ceviche o la atención..."
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs focus:ring-1 focus:ring-ocean-500 focus:outline-none mb-4 h-20"
+                  className="w-full bg-[#F6F8F7] border border-[#0E6B7E]/20 rounded-xl p-3 text-xs focus:ring-2 focus:ring-[#0E6B7E] focus:outline-none mb-4 h-20 text-[#0B192C]"
                 />
 
                 <div className="flex gap-2">
                   <button
                     onClick={() => setMostrarModalResena(false)}
-                    className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold py-2.5 rounded-xl"
+                    className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold py-2.5 rounded-xl transition"
                   >
                     Omitir
                   </button>
                   <button
                     onClick={enviarCalificacion}
-                    className="flex-1 bg-ocean-600 hover:bg-ocean-700 text-white text-xs font-semibold py-2.5 rounded-xl"
+                    className="flex-1 bg-[#84CC16] hover:bg-[#65a30d] text-[#0B192C] text-xs font-black py-2.5 rounded-xl transition shadow-xs"
                   >
                     Enviar Opinión
                   </button>
@@ -2208,8 +2224,8 @@ export default function ClienteView() {
               </>
             ) : (
               <div>
-                <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
-                <h4 className="font-extrabold text-slate-800 text-base mb-1">¡Muchas Gracias!</h4>
+                <CheckCircle2 className="w-12 h-12 text-[#84CC16] mx-auto mb-3" />
+                <h4 className="font-black text-[#0B192C] text-base mb-1 uppercase tracking-wide">¡Muchas Gracias!</h4>
                 <p className="text-xs text-slate-600 mb-4">
                   {resultadoResena.redirigirGoogle
                     ? '¡Qué alegría que te haya encantado! Te estamos redirigiendo a Google Reviews para que compartas tu experiencia.'
@@ -2220,7 +2236,7 @@ export default function ClienteView() {
                     href={resultadoResena.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs text-ocean-600 font-bold hover:underline mb-4"
+                    className="inline-flex items-center gap-1.5 text-xs text-[#0E6B7E] font-black hover:underline mb-4"
                   >
                     Abrir Google Reviews <ExternalLink className="w-3.5 h-3.5" />
                   </a>
@@ -2230,7 +2246,7 @@ export default function ClienteView() {
                     setMostrarModalResena(false);
                     setResultadoResena(null);
                   }}
-                  className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold py-2.5 rounded-xl"
+                  className="w-full bg-[#0E6B7E] hover:bg-[#0c5665] text-white text-xs font-bold py-2.5 rounded-xl transition"
                 >
                   Cerrar
                 </button>
