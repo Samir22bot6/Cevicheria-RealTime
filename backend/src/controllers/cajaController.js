@@ -166,10 +166,6 @@ export const CajaController = {
       return res.status(500).json({ ok: false, error: err.message });
     }
   },
-    } catch (err) {
-      return res.status(500).json({ ok: false, error: err.message });
-    }
-  },
 
   /**
    * POST /api/v1/caja/confirmar-cobro
