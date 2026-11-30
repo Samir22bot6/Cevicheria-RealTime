@@ -114,8 +114,12 @@ export default function MozosAdminView() {
   // Modal Personal
   const [modalUsuario, setModalUsuario] = useState({
     abierto: false,
+    modo: 'crear',
     datos: { nombres: '', apellidos: '', email: '', password: '', rol: 'MOZO' }
   });
+  const [clavesVisibles, setClavesVisibles] = useState({});
+  const [verPasswordModal, setVerPasswordModal] = useState(false);
+  const toggleVerClave = (id) => setClavesVisibles(prev => ({ ...prev, [id]: !prev[id] }));
 
   // Modal Grupo Opciones & Extras
   const [modalGrupoOp, setModalGrupoOp] = useState({
@@ -555,16 +559,38 @@ export default function MozosAdminView() {
     }
 
     try {
-      const res = await api.adminCrearUsuario(modalUsuario.datos);
-      if (res.ok) {
-        setUsuarios(prev => [...prev, res.data]);
-        setModalUsuario({ abierto: false, datos: { nombres: '', apellidos: '', email: '', password: '', rol: 'MOZO' } });
-        showToast('success', '✅ Personal creado', 'La cuenta de personal fue creada con éxito.');
-      } else {
-        if (res.error && (res.error.includes('Token') || res.error.includes('no autorizado'))) {
-          showToast('error', 'Sesión no autorizada', `${res.error}. Por favor, haz clic en "Salir" y vuelve a iniciar sesión.`);
+      if (modalUsuario.modo === 'editar') {
+        const id_usuario = modalUsuario.datos.id_usuario;
+        const payload = {
+          nombres: modalUsuario.datos.nombres,
+          apellidos: modalUsuario.datos.apellidos,
+          email: modalUsuario.datos.email,
+          rol: modalUsuario.datos.rol
+        };
+        if (modalUsuario.datos.password && modalUsuario.datos.password.trim() !== '') {
+          payload.password = modalUsuario.datos.password.trim();
+        }
+
+        const res = await api.adminActualizarUsuario(id_usuario, payload);
+        if (res.ok && res.data) {
+          setUsuarios(prev => prev.map(u => u.id_usuario === id_usuario ? { ...u, ...res.data } : u));
+          setModalUsuario({ abierto: false, modo: 'crear', datos: { nombres: '', apellidos: '', email: '', password: '', rol: 'MOZO' } });
+          showToast('success', '✅ Empleado actualizado', `${modalUsuario.datos.nombres} ha sido actualizado correctamente.`);
         } else {
-          showToast('error', 'Error del servidor', res.error || 'Ocurrió un error inesperado.');
+          showToast('error', 'Error al actualizar', res.error || 'Ocurrió un error inesperado.');
+        }
+      } else {
+        const res = await api.adminCrearUsuario(modalUsuario.datos);
+        if (res.ok && res.data) {
+          setUsuarios(prev => [...prev, res.data]);
+          setModalUsuario({ abierto: false, modo: 'crear', datos: { nombres: '', apellidos: '', email: '', password: '', rol: 'MOZO' } });
+          showToast('success', '✅ Personal creado', 'La cuenta de personal fue creada con éxito.');
+        } else {
+          if (res.error && (res.error.includes('Token') || res.error.includes('no autorizado'))) {
+            showToast('error', 'Sesión no autorizada', `${res.error}. Por favor, haz clic en "Salir" y vuelve a iniciar sesión.`);
+          } else {
+            showToast('error', 'Error del servidor', res.error || 'Ocurrió un error inesperado.');
+          }
         }
       }
     } catch (err) {
@@ -572,11 +598,55 @@ export default function MozosAdminView() {
     }
   };
 
+  const abrirEditarUsuario = (usr) => {
+    setModalUsuario({
+      abierto: true,
+      modo: 'editar',
+      datos: {
+        id_usuario: usr.id_usuario,
+        nombres: usr.nombres,
+        apellidos: usr.apellidos,
+        email: usr.email,
+        rol: usr.rol,
+        password: usr.clave_visible || ''
+      }
+    });
+    setVerPasswordModal(false);
+  };
+
+  const eliminarUsuario = (usr) => {
+    if (usr.id_usuario === usuario?.id_usuario) {
+      showToast('warning', 'Acción no permitida', 'No puedes eliminar la cuenta de administrador con la que estás actualmente conectado.');
+      return;
+    }
+
+    abrirConfirmacion({
+      titulo: '¿Eliminar empleado?',
+      mensaje: `¿Estás seguro de que deseas eliminar permanentemente a ${usr.nombres} ${usr.apellidos} (${usr.rol})? Esta acción revocará todos sus accesos.`,
+      tipo: 'peligro',
+      textoBoton: 'Sí, eliminar',
+      onConfirmar: async () => {
+        try {
+          const res = await api.adminEliminarUsuario(usr.id_usuario);
+          if (res.ok) {
+            setUsuarios(prev => prev.filter(u => u.id_usuario !== usr.id_usuario));
+            showToast('success', 'Empleado eliminado', `${usr.nombres} ${usr.apellidos} ha sido eliminado.`);
+          } else {
+            showToast('error', 'Error al eliminar', res.error || 'No se pudo eliminar el empleado.');
+          }
+        } catch (e) {
+          showToast('error', 'Error', e.message || 'Error de conexión.');
+        }
+      }
+    });
+  };
+
   const toggleUsuarioActivo = async (usr) => {
     try {
       const res = await api.adminActualizarUsuario(usr.id_usuario, { activo: !usr.activo });
       if (res.ok) {
         setUsuarios(prev => prev.map(u => u.id_usuario === usr.id_usuario ? { ...u, activo: !usr.activo } : u));
+        showToast('info', usr.activo ? 'Usuario desactivado' : 'Usuario reactivado', `${usr.nombres} ahora está ${usr.activo ? 'inactivo' : 'activo'}.`);
       }
     } catch (e) {
       showToast('error', 'Error al actualizar', 'No se pudo actualizar el usuario.');
@@ -2055,8 +2125,9 @@ export default function MozosAdminView() {
                         <th className="py-3 px-4">Nombres y Apellidos</th>
                         <th className="py-3 px-4">Correo</th>
                         <th className="py-3 px-4">Rol</th>
+                        <th className="py-3 px-4">Contraseña</th>
                         <th className="py-3 px-4">Estado</th>
-                        <th className="py-3 px-4 text-right">Acción</th>
+                        <th className="py-3 px-4 text-right">Acciones</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -2064,12 +2135,38 @@ export default function MozosAdminView() {
                         <tr key={u.id_usuario} className="hover:bg-slate-50/70">
                           <td className="py-3 px-4 font-bold text-slate-800">
                             {u.nombres} {u.apellidos}
+                            {u.id_usuario === usuario?.id_usuario && (
+                              <span className="ml-2 text-[10px] font-bold bg-cyan-100 text-cyan-800 px-1.5 py-0.5 rounded-full">
+                                Tú
+                              </span>
+                            )}
                           </td>
                           <td className="py-3 px-4 text-slate-600">{u.email}</td>
                           <td className="py-3 px-4">
                             <span className="font-semibold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-md">
                               {u.rol}
                             </span>
+                          </td>
+                          <td className="py-3 px-4 font-mono">
+                            <div className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+                              <span className="text-slate-800 text-xs font-bold tracking-wider">
+                                {clavesVisibles[u.id_usuario]
+                                  ? (u.clave_visible || '••••••••')
+                                  : '••••••••'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => toggleVerClave(u.id_usuario)}
+                                className="text-slate-400 hover:text-ocean-600 transition p-0.5 cursor-pointer"
+                                title={clavesVisibles[u.id_usuario] ? 'Ocultar contraseña' : 'Ver contraseña'}
+                              >
+                                {clavesVisibles[u.id_usuario] ? (
+                                  <EyeOff className="w-3.5 h-3.5 text-ocean-600" />
+                                ) : (
+                                  <Eye className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            </div>
                           </td>
                           <td className="py-3 px-4">
                             <span className={`font-bold px-2 py-0.5 rounded-full text-[10px] ${
@@ -2079,14 +2176,39 @@ export default function MozosAdminView() {
                             </span>
                           </td>
                           <td className="py-3 px-4 text-right">
-                            <button
-                              onClick={() => toggleUsuarioActivo(u)}
-                              className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border ${
-                                u.activo ? 'border-rose-200 text-rose-600 hover:bg-rose-50' : 'border-emerald-200 text-emerald-600 hover:bg-emerald-50'
-                              }`}
-                            >
-                              {u.activo ? 'Desactivar' : 'Reactivar'}
-                            </button>
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                onClick={() => abrirEditarUsuario(u)}
+                                className="text-[11px] font-bold px-2.5 py-1 rounded-lg border border-ocean-200 text-ocean-700 hover:bg-ocean-50 transition flex items-center gap-1 cursor-pointer"
+                                title="Editar empleado"
+                              >
+                                <Edit2 className="w-3 h-3" />
+                                Editar
+                              </button>
+                              <button
+                                onClick={() => toggleUsuarioActivo(u)}
+                                className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border transition cursor-pointer ${
+                                  u.activo
+                                    ? 'border-slate-200 text-slate-600 hover:bg-slate-100'
+                                    : 'border-emerald-200 text-emerald-600 hover:bg-emerald-50'
+                                }`}
+                              >
+                                {u.activo ? 'Desactivar' : 'Reactivar'}
+                              </button>
+                              <button
+                                onClick={() => eliminarUsuario(u)}
+                                disabled={u.id_usuario === usuario?.id_usuario}
+                                className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border transition flex items-center gap-1 ${
+                                  u.id_usuario === usuario?.id_usuario
+                                    ? 'border-slate-200 text-slate-300 cursor-not-allowed opacity-50'
+                                    : 'border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer'
+                                }`}
+                                title={u.id_usuario === usuario?.id_usuario ? 'No puedes eliminar tu propia cuenta en uso' : 'Eliminar empleado'}
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                Eliminar
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -2290,13 +2412,24 @@ export default function MozosAdminView() {
       )}
 
       {/* ============================================================== */}
-      {/* MODAL CREAR USUARIO / PERSONAL                                 */}
+      {/* MODAL CREAR / EDITAR USUARIO / PERSONAL                        */}
       {/* ============================================================== */}
       {modalUsuario.abierto && (
         <div className="no-print fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl border-2 border-[#0E6B7E]/20 relative overflow-hidden">
             <div className="borde-ajedrez h-2 -mx-6 -mt-6 mb-4" />
-            <h3 className="font-black text-[#0B192C] text-lg mb-4 uppercase tracking-wide">Registrar Personal</h3>
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="font-black text-[#0B192C] text-lg uppercase tracking-wide">
+                {modalUsuario.modo === 'editar' ? 'Editar Personal' : 'Registrar Personal'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setModalUsuario({ abierto: false, modo: 'crear', datos: {} })}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg transition cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
             <form onSubmit={guardarUsuario} className="space-y-3">
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -2304,7 +2437,7 @@ export default function MozosAdminView() {
                   <input
                     type="text"
                     required
-                    value={modalUsuario.datos.nombres}
+                    value={modalUsuario.datos.nombres || ''}
                     onChange={e => setModalUsuario({ ...modalUsuario, datos: { ...modalUsuario.datos, nombres: e.target.value } })}
                     className="w-full bg-[#F6F8F7] border border-[#0E6B7E]/20 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-[#0E6B7E] focus:outline-none text-[#0B192C]"
                   />
@@ -2314,7 +2447,7 @@ export default function MozosAdminView() {
                   <input
                     type="text"
                     required
-                    value={modalUsuario.datos.apellidos}
+                    value={modalUsuario.datos.apellidos || ''}
                     onChange={e => setModalUsuario({ ...modalUsuario, datos: { ...modalUsuario.datos, apellidos: e.target.value } })}
                     className="w-full bg-[#F6F8F7] border border-[#0E6B7E]/20 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-[#0E6B7E] focus:outline-none text-[#0B192C]"
                   />
@@ -2326,7 +2459,7 @@ export default function MozosAdminView() {
                 <input
                   type="email"
                   required
-                  value={modalUsuario.datos.email}
+                  value={modalUsuario.datos.email || ''}
                   onChange={e => setModalUsuario({ ...modalUsuario, datos: { ...modalUsuario.datos, email: e.target.value } })}
                   placeholder="usuario@cevicheria.com"
                   className="w-full bg-[#F6F8F7] border border-[#0E6B7E]/20 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-[#0E6B7E] focus:outline-none text-[#0B192C]"
@@ -2334,21 +2467,43 @@ export default function MozosAdminView() {
               </div>
 
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">Contraseña</label>
-                <input
-                  type="password"
-                  required
-                  value={modalUsuario.datos.password}
-                  onChange={e => setModalUsuario({ ...modalUsuario, datos: { ...modalUsuario.datos, password: e.target.value } })}
-                  placeholder="••••••••"
-                  className="w-full bg-[#F6F8F7] border border-[#0E6B7E]/20 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-[#0E6B7E] focus:outline-none text-[#0B192C]"
-                />
+                <div className="flex justify-between items-center mb-1">
+                  <label className="text-xs font-bold text-slate-700">
+                    {modalUsuario.modo === 'editar' ? 'Contraseña (dejar en blanco para conservar)' : 'Contraseña'}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setVerPasswordModal(prev => !prev)}
+                    className="text-[11px] text-[#0E6B7E] hover:text-[#0B192C] font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    {verPasswordModal ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    {verPasswordModal ? 'Ocultar clave' : 'Ver clave'}
+                  </button>
+                </div>
+                <div className="relative">
+                  <input
+                    type={verPasswordModal ? 'text' : 'password'}
+                    required={modalUsuario.modo !== 'editar'}
+                    value={modalUsuario.datos.password || ''}
+                    onChange={e => setModalUsuario({ ...modalUsuario, datos: { ...modalUsuario.datos, password: e.target.value } })}
+                    placeholder={modalUsuario.modo === 'editar' ? 'Escribe nueva contraseña si deseas cambiarla' : '••••••••'}
+                    className="w-full bg-[#F6F8F7] border border-[#0E6B7E]/20 rounded-xl px-3 py-2 pr-10 text-xs focus:ring-2 focus:ring-[#0E6B7E] focus:outline-none text-[#0B192C]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setVerPasswordModal(prev => !prev)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#0E6B7E] cursor-pointer"
+                    tabIndex="-1"
+                  >
+                    {verPasswordModal ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
 
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">Rol Operativo</label>
                 <select
-                  value={modalUsuario.datos.rol}
+                  value={modalUsuario.datos.rol || 'MOZO'}
                   onChange={e => setModalUsuario({ ...modalUsuario, datos: { ...modalUsuario.datos, rol: e.target.value } })}
                   className="w-full bg-[#F6F8F7] border border-[#0E6B7E]/20 rounded-xl px-3 py-2 text-xs font-bold text-[#0B192C] focus:ring-2 focus:ring-[#0E6B7E] focus:outline-none"
                 >
@@ -2363,16 +2518,16 @@ export default function MozosAdminView() {
               <div className="flex gap-2 pt-3">
                 <button
                   type="button"
-                  onClick={() => setModalUsuario({ abierto: false, datos: {} })}
-                  className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 rounded-xl text-xs transition"
+                  onClick={() => setModalUsuario({ abierto: false, modo: 'crear', datos: {} })}
+                  className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 rounded-xl text-xs transition cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 bg-[#84CC16] hover:bg-[#65a30d] text-[#0B192C] font-black py-2.5 rounded-xl text-xs shadow-md transition"
+                  className="flex-1 bg-[#84CC16] hover:bg-[#65a30d] text-[#0B192C] font-black py-2.5 rounded-xl text-xs shadow-md transition cursor-pointer"
                 >
-                  Crear Usuario
+                  {modalUsuario.modo === 'editar' ? 'Guardar Cambios' : 'Crear Usuario'}
                 </button>
               </div>
             </form>

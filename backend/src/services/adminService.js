@@ -737,9 +737,18 @@ export const AdminService = {
       try {
         const { data, error } = await supabase
           .from('usuarios')
-          .select('id_usuario, nombres, apellidos, email, rol, activo, creado_en')
+          .select('id_usuario, nombres, apellidos, email, rol, activo, clave_visible, creado_en')
           .order('id_usuario');
         if (!error && data) return data;
+
+        // Fallback si la columna clave_visible aún no existe en Supabase
+        if (error) {
+          const fallback = await supabase
+            .from('usuarios')
+            .select('id_usuario, nombres, apellidos, email, rol, activo, creado_en')
+            .order('id_usuario');
+          if (!fallback.error && fallback.data) return fallback.data;
+        }
       } catch (e) {
         console.warn('Fallo Supabase en listarUsuarios:', e.message);
       }
@@ -752,6 +761,7 @@ export const AdminService = {
       email: u.email,
       rol: u.rol,
       activo: u.activo,
+      clave_visible: u.clave_visible || (u.email === 'admin@cevicheria.com' ? 'Admin123!' : u.email === 'cocina@cevicheria.com' ? 'Cocina123!' : null),
       creado_en: u.creado_en
     }));
   },
@@ -770,20 +780,34 @@ export const AdminService = {
 
     if (supabase) {
       try {
-        const { data, error } = await supabase
+        const insertPayload = {
+          nombres,
+          apellidos,
+          email: email.trim().toLowerCase(),
+          password_hash: passwordHash,
+          rol,
+          activo: true,
+          clave_visible: password
+        };
+
+        let { data, error } = await supabase
           .from('usuarios')
-          .insert([
-            {
-              nombres,
-              apellidos,
-              email: email.trim().toLowerCase(),
-              password_hash: passwordHash,
-              rol,
-              activo: true
-            }
-          ])
-          .select('id_usuario, nombres, apellidos, email, rol, activo, creado_en')
+          .insert([insertPayload])
+          .select('id_usuario, nombres, apellidos, email, rol, activo, clave_visible, creado_en')
           .single();
+
+        // Si falla porque no existe la columna clave_visible en Supabase, reintentar sin ella
+        if (error && error.message && error.message.includes('clave_visible')) {
+          delete insertPayload.clave_visible;
+          const retry = await supabase
+            .from('usuarios')
+            .insert([insertPayload])
+            .select('id_usuario, nombres, apellidos, email, rol, activo, creado_en')
+            .single();
+          data = retry.data;
+          error = retry.error;
+          if (data) data.clave_visible = password;
+        }
 
         if (error) throw error;
         return data;
@@ -802,6 +826,7 @@ export const AdminService = {
       apellidos,
       email: email.trim().toLowerCase(),
       password_hash: passwordHash,
+      clave_visible: password,
       rol,
       activo: true,
       creado_en: new Date().toISOString()
@@ -816,29 +841,55 @@ export const AdminService = {
       email: nuevoUsuario.email,
       rol: nuevoUsuario.rol,
       activo: nuevoUsuario.activo,
+      clave_visible: nuevoUsuario.clave_visible,
       creado_en: nuevoUsuario.creado_en
     };
   },
 
-  async actualizarUsuario(id_usuario, { activo, rol }) {
+  async actualizarUsuario(id_usuario, { activo, rol, nombres, apellidos, email, password }) {
     const id = Number(id_usuario);
     const updateData = {};
     if (activo !== undefined) updateData.activo = activo;
+    if (nombres !== undefined) updateData.nombres = nombres.trim();
+    if (apellidos !== undefined) updateData.apellidos = apellidos.trim();
+    if (email !== undefined) updateData.email = email.trim().toLowerCase();
     if (rol !== undefined) {
       const rolesValidos = ['ADMIN', 'CAJERO', 'MOZO', 'COCINA_FRIA', 'COCINA_CALIENTE'];
       if (!rolesValidos.includes(rol)) throw new Error(`Rol inválido: ${rol}`);
       updateData.rol = rol;
     }
+    if (password && password.trim() !== '') {
+      const bcrypt = (await import('bcryptjs')).default;
+      updateData.password_hash = await bcrypt.hash(password.trim(), 10);
+      updateData.clave_visible = password.trim();
+    }
 
     if (supabase) {
       try {
-        const { data, error } = await supabase
+        let { data, error } = await supabase
           .from('usuarios')
           .update(updateData)
           .eq('id_usuario', id)
-          .select('id_usuario, nombres, apellidos, email, rol, activo, creado_en')
+          .select('id_usuario, nombres, apellidos, email, rol, activo, clave_visible, creado_en')
           .single();
+
+        // Si falla por columna clave_visible inexistente en Supabase:
+        if (error && error.message && error.message.includes('clave_visible')) {
+          const copyUpdate = { ...updateData };
+          delete copyUpdate.clave_visible;
+          const retry = await supabase
+            .from('usuarios')
+            .update(copyUpdate)
+            .eq('id_usuario', id)
+            .select('id_usuario, nombres, apellidos, email, rol, activo, creado_en')
+            .single();
+          data = retry.data;
+          error = retry.error;
+          if (data && password) data.clave_visible = password.trim();
+        }
+
         if (!error && data) return data;
+        if (error) throw error;
       } catch (e) {
         console.warn('Fallo Supabase en actualizarUsuario:', e.message);
       }
@@ -847,8 +898,15 @@ export const AdminService = {
     const u = (mockDb.usuarios || []).find(user => user.id_usuario === id);
     if (!u) throw new Error('Usuario no encontrado');
     if (activo !== undefined) u.activo = activo;
+    if (nombres !== undefined) u.nombres = nombres.trim();
+    if (apellidos !== undefined) u.apellidos = apellidos.trim();
+    if (email !== undefined) u.email = email.trim().toLowerCase();
     if (rol !== undefined) u.rol = rol;
-
+    if (password && password.trim() !== '') {
+      const bcrypt = (await import('bcryptjs')).default;
+      u.password_hash = await bcrypt.hash(password.trim(), 10);
+      u.clave_visible = password.trim();
+    }
     return {
       id_usuario: u.id_usuario,
       nombres: u.nombres,
@@ -856,8 +914,36 @@ export const AdminService = {
       email: u.email,
       rol: u.rol,
       activo: u.activo,
+      clave_visible: u.clave_visible,
       creado_en: u.creado_en
     };
+  },
+
+  async eliminarUsuario(id_usuario) {
+    const id = Number(id_usuario);
+    if (!id) throw new Error('ID de usuario inválido');
+
+    if (supabase) {
+      try {
+        // Desvincular referencias antes de eliminar
+        await supabase.from('sesiones_mesa').update({ id_mozo_asignado: null }).eq('id_mozo_asignado', id);
+        await supabase.from('sesiones_mesa').update({ id_cajero: null }).eq('id_cajero', id);
+        await supabase.from('llamados_mozo').update({ atendido_por: null }).eq('atendido_por', id);
+
+        const { error } = await supabase.from('usuarios').delete().eq('id_usuario', id);
+        if (error) throw error;
+        return { eliminada: true, id_usuario: id };
+      } catch (e) {
+        console.warn('Fallo Supabase en eliminarUsuario:', e.message);
+        throw e;
+      }
+    }
+
+    const index = (mockDb.usuarios || []).findIndex(user => user.id_usuario === id);
+    if (index === -1) throw new Error('Usuario no encontrado');
+    mockDb.usuarios.splice(index, 1);
+    return { eliminada: true, id_usuario: id };
+  },
   },
 
   // ==========================================

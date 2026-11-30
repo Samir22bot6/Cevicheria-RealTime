@@ -225,6 +225,15 @@ export const AdminController = {
     }
   },
 
+  async eliminarUsuario(req, res) {
+    try {
+      const data = await AdminService.eliminarUsuario(req.params.id);
+      res.json({ ok: true, data });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: err.message });
+    }
+  },
+
   // --- Grupos de Opciones y Personalizaciones ---
   async listarGruposOpciones(req, res) {
     try {

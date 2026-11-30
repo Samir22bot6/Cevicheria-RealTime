@@ -143,6 +143,8 @@ adminRouter.delete('/mesas/:id', AdminController.eliminarMesa);
 adminRouter.get('/usuarios', AdminController.listarUsuarios);
 adminRouter.post('/usuarios', AdminController.crearUsuario);
 adminRouter.patch('/usuarios/:id', AdminController.actualizarUsuario);
+adminRouter.put('/usuarios/:id', AdminController.actualizarUsuario);
+adminRouter.delete('/usuarios/:id', AdminController.eliminarUsuario);
 
 // Personalizaciones / Grupos de Opciones
 adminRouter.get('/grupos-opciones', AdminController.listarGruposOpciones);

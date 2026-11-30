@@ -69,3 +69,8 @@ BEGIN
     ALTER PUBLICATION supabase_realtime ADD TABLE sesiones_mesa;
 EXCEPTION WHEN OTHERS THEN NULL;
 END $$;
+
+-- 6. Campo para permitir a administradores visualizar y gestionar contraseñas de personal
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS clave_visible VARCHAR(255);
+UPDATE usuarios SET clave_visible = 'Admin123!' WHERE email = 'admin@cevicheria.com' AND clave_visible IS NULL;
+UPDATE usuarios SET clave_visible = 'Cocina123!' WHERE email = 'cocina@cevicheria.com' AND clave_visible IS NULL;

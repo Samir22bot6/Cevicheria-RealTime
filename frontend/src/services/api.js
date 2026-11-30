@@ -394,6 +394,14 @@ export const api = {
     return res.json();
   },
 
+  async adminEliminarUsuario(id) {
+    const res = await fetch(`${API_BASE_URL}/admin/usuarios/${id}`, {
+      method: 'DELETE',
+      headers: getHeaders()
+    });
+    return res.json();
+  },
+
   // --- ADMIN: PERSONALIZACIONES / GRUPOS DE OPCIONES ---
   async adminListarGruposOpciones() {
     const res = await fetch(`${API_BASE_URL}/admin/grupos-opciones`, { headers: getHeaders() });
