@@ -5,6 +5,7 @@ import { Server } from 'socket.io';
 import { config } from './config/env.js';
 import apiRouter from './routes/apiRoutes.js';
 import { initSocket } from './sockets/socketHandler.js';
+import { initSupabaseRealtime } from './services/realtimeService.js';
 import { AuthService } from './services/authService.js';
 
 const app = express();
@@ -58,6 +59,7 @@ const io = new Server(server, {
   }
 });
 initSocket(io);
+initSupabaseRealtime(io);
 
 // Rutas de la API v1
 app.use('/api/v1', apiRouter);

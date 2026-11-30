@@ -28,7 +28,8 @@ import {
   Copy,
   FileText,
   QrCode,
-  LogOut
+  LogOut,
+  Flame
 } from 'lucide-react';
 
 export default function ClienteView() {
@@ -95,6 +96,10 @@ export default function ClienteView() {
   const [calificacion, setCalificacion] = useState(5);
   const [comentarioResena, setComentarioResena] = useState('');
   const [resultadoResena, setResultadoResena] = useState(null);
+
+  // Modal / Drawer "Mi Pedido en Vivo"
+  const [mostrarModalPedido, setMostrarModalPedido] = useState(false);
+  const ultimosEstadosRef = useRef({});
 
   // Modal Pago y Mercado Pago — División de cuenta
   const [mostrarModalPago, setMostrarModalPago] = useState(false);
@@ -313,15 +318,57 @@ export default function ClienteView() {
     }
   };
 
-  // 2. Escuchar cambios de estado en vivo vía WebSockets
+  // 2. Escuchar cambios de estado en vivo vía WebSockets y Sondeo de Respaldo
   useEffect(() => {
     if (!sesion?.id_sesion) return;
 
-    socket.on('estado_plato_actualizado', () => {
-      // Refrescar cuenta y pedidos de la mesa
-      api.obtenerCuenta(sesion.id_sesion).then(r => {
-        if (r.ok) setCuenta(r.data);
-      });
+    const refrescarCuentaConNotificacion = async (silencioso = false) => {
+      try {
+        const r = await api.obtenerCuenta(sesion.id_sesion);
+        if (r.ok && r.data) {
+          setCuenta(r.data);
+          // Detectar cambios en el estado de cada plato para alertar al comensal
+          const detalles = (r.data.pedidos || []).flatMap(p => p.detalle_pedidos || []);
+          detalles.forEach(d => {
+            const previo = ultimosEstadosRef.current[d.id_detalle];
+            if (previo && previo !== d.estado_estacion) {
+              const nombrePlato = d.platos?.nombre || 'Plato';
+              if (d.estado_estacion === 'PREPARANDO') {
+                showToast('info', '🔥 ¡En Cocina!', `¡Tu ${nombrePlato} ya está en preparación!`);
+              } else if (d.estado_estacion === 'LISTO') {
+                showToast('success', '🍽️ ¡Listo para servir!', `¡Tu ${nombrePlato} está listo en barra y va a tu mesa!`);
+              } else if (d.estado_estacion === 'ENTREGADO') {
+                showToast('success', '✅ Plato Servido', `¡Tu ${nombrePlato} ha sido entregado en tu mesa!`);
+              }
+            }
+            ultimosEstadosRef.current[d.id_detalle] = d.estado_estacion;
+          });
+        }
+      } catch (err) {
+        if (!silencioso) console.warn('Error refrescando cuenta en vivo:', err);
+      }
+    };
+
+    // Carga inicial y registro de estados
+    refrescarCuentaConNotificacion(true);
+
+    // Evento instantáneo cuando Cocina o Admin cambia el estado de un plato
+    socket.on('estado_plato_actualizado', (data) => {
+      if (data?.plato && data?.estado_estacion) {
+        const estado = data.estado_estacion;
+        if (estado === 'PREPARANDO') {
+          showToast('info', '🔥 ¡En Cocina!', `¡Tu ${data.plato} ya está en preparación!`);
+        } else if (estado === 'LISTO') {
+          showToast('success', '🍽️ ¡Listo para servir!', `¡Tu ${data.plato} está listo en barra y va a tu mesa!`);
+        } else if (estado === 'ENTREGADO') {
+          showToast('success', '✅ Plato Servido', `¡Tu ${data.plato} ha sido entregado en tu mesa!`);
+        }
+      }
+      refrescarCuentaConNotificacion();
+    });
+
+    socket.on('pedido_actualizado', () => {
+      refrescarCuentaConNotificacion();
     });
 
     // Refrescar carta cuando el admin actualice disponibilidad
@@ -330,9 +377,7 @@ export default function ClienteView() {
     });
 
     socket.on('pago_procesado', () => {
-      api.obtenerCuenta(sesion.id_sesion).then(r => {
-        if (r.ok) setCuenta(r.data);
-      });
+      refrescarCuentaConNotificacion();
     });
 
     // Evento activado cuando el pedido en prepago es aprobado y enviado a cocina
@@ -346,11 +391,9 @@ export default function ClienteView() {
       setMostrarModalCheckoutSimulado(false);
       setPedidoEnPrepago(null);
       setCarrito([]);
-      setPestana('cuenta');
+      setMostrarModalPedido(true); // Abrir directamente el seguimiento del pedido en vivo
       showToast('success', '¡Pedido confirmado!', `Ticket ${data.numero_ticket} ya entró a cocina 🐟`);
-      api.obtenerCuenta(sesion.id_sesion).then(r => {
-        if (r.ok) setCuenta(r.data);
-      });
+      refrescarCuentaConNotificacion();
     });
 
     socket.on('pago_confirmado', (data) => {
@@ -359,16 +402,21 @@ export default function ClienteView() {
         referencia: data.referencia_pasarela
       });
       setTicketCajaGenerado(prev => prev ? ({ ...prev, estado: 'PAGADO' }) : null);
-      api.obtenerCuenta(sesion.id_sesion).then(r => {
-        if (r.ok) setCuenta(r.data);
-      });
+      refrescarCuentaConNotificacion();
       setTimeout(() => {
         setMostrarModalResena(true);
       }, 1000);
     });
 
+    // Respaldo ligero cada 5 segundos por si se corta el socket o hay latencia de red
+    const intervaloPolling = setInterval(() => {
+      refrescarCuentaConNotificacion(true);
+    }, 5000);
+
     return () => {
+      clearInterval(intervaloPolling);
       socket.off('estado_plato_actualizado');
+      socket.off('pedido_actualizado');
       socket.off('carta_actualizada');
       socket.off('pago_procesado');
       socket.off('pedido_pagado_confirmado');
@@ -954,45 +1002,134 @@ export default function ClienteView() {
           : cuenta?.total_consumido || 0
         ).toFixed(2);
 
+  // Todos los ítems ordenados de los pedidos activos de la sesión
+  const todosLosItemsPedido = (cuenta?.pedidos || []).flatMap(ped =>
+    (ped.detalle_pedidos || []).map(det => ({
+      ...det,
+      id_pedido: ped.id_pedido,
+      numero_ticket: ped.numero_ticket,
+      creado_en_pedido: ped.creado_en,
+      estado_pedido: ped.estado
+    }))
+  );
+
+  // Último pedido registrado en cocina/caja
+  const ultimoPedidoRegistrado = cuenta?.pedidos?.length > 0
+    ? cuenta.pedidos[cuenta.pedidos.length - 1]
+    : null;
+
+  // Cálculo de etapa general de la comanda (1: Recibido, 2: En Cocina, 3: ¡Listo!, 4: Entregado)
+  const calcularEstadoGeneralPedido = () => {
+    if (todosLosItemsPedido.length === 0) {
+      return {
+        etapa: 0,
+        label: 'Ver Pedido',
+        titulo: 'Aún no tienes pedidos enviados a cocina',
+        badgeColor: 'bg-slate-100 text-slate-500 border border-slate-200'
+      };
+    }
+
+    const todosEntregados = todosLosItemsPedido.every(it => it.estado_estacion === 'ENTREGADO');
+    if (todosEntregados) {
+      return {
+        etapa: 4,
+        label: 'Entregado',
+        titulo: '¡Provecho! Todos tus platos han sido entregados en mesa 🐟',
+        badgeColor: 'bg-[#0B192C] text-white border border-[#0B192C]'
+      };
+    }
+
+    const algunoListo = todosLosItemsPedido.some(it => it.estado_estacion === 'LISTO');
+    if (algunoListo) {
+      return {
+        etapa: 3,
+        label: '¡Listo!',
+        titulo: '¡Tus platos están listos en barra! El mozo los está llevando 🍽️',
+        badgeColor: 'bg-[#84CC16] text-[#0B192C] font-black border border-[#84CC16]'
+      };
+    }
+
+    const algunoEnCocina = todosLosItemsPedido.some(it => it.estado_estacion === 'PREPARANDO');
+    if (algunoEnCocina) {
+      return {
+        etapa: 2,
+        label: 'Preparando',
+        titulo: '🔥 Tus platos están en plena preparación con pesca fresca del día',
+        badgeColor: 'bg-[#0E6B7E] text-white border border-[#0E6B7E]'
+      };
+    }
+
+    return {
+      etapa: 1,
+      label: 'Recibido',
+      titulo: '⏳ Comanda recibida. Cocina está organizando tu pedido',
+      badgeColor: 'bg-amber-500 text-white border border-amber-400'
+    };
+  };
+
+  const estadoGeneralPedido = calcularEstadoGeneralPedido();
+
   return (
     <div className="max-w-md mx-auto min-h-screen bg-[#F6F8F7] pb-8 shadow-lg border-x border-slate-100 flex flex-col justify-between">
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
 
       {/* ================= HEADER SUPERIOR TODO-EN-UNO CON CENEFA AJEDREZADA ================= */}
       <header className="sticky top-0 z-30 bg-[#F6F8F7]">
-        <div className="px-3.5 pt-3 pb-2.5 flex items-center justify-between gap-2">
+        <div className="px-3 pt-3 pb-2.5 flex items-center justify-between gap-1.5 sm:gap-2">
           {/* Lado Izquierdo: Logo, Nombre de Mesa, Badge Tiempo y Estado En Línea */}
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             <img
               src="/logo.jpg"
               alt="Sin Espinas"
-              className="w-10 h-10 rounded-full object-cover border border-[#0E6B7E]/20 shadow-xs flex-shrink-0"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full object-cover border border-[#0E6B7E]/20 shadow-xs flex-shrink-0"
             />
             <div className="min-w-0">
-              <span className="text-[10px] font-black text-slate-500 tracking-wider block leading-none uppercase">
+              <span className="text-[9px] sm:text-[10px] font-black text-slate-500 tracking-wider block leading-none uppercase">
                 SIN ESPINAS
               </span>
-              <div className="flex items-center gap-1.5 mt-0.5">
-                <h1 className="text-base font-black text-slate-800 leading-tight">
+              <div className="flex items-center gap-1 mt-0.5">
+                <h1 className="text-sm sm:text-base font-black text-slate-800 leading-tight">
                   Mesa {sesion?.numero_mesa || 'M-??'}
                 </h1>
                 {tiempoRestante !== null && (
-                  <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#D1F2F2] text-[#0E6B7E] border border-[#0E6B7E]/20 flex-shrink-0">
+                  <span className="inline-flex items-center gap-0.5 text-[9px] font-bold px-1 py-0.5 rounded-full bg-[#D1F2F2] text-[#0E6B7E] border border-[#0E6B7E]/20 flex-shrink-0">
                     <Clock className="w-2.5 h-2.5" />
                     {formatTiempo(tiempoRestante)}
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-1 text-[11px] text-emerald-600 font-semibold leading-none mt-0.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
+              <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-emerald-600 font-semibold leading-none mt-0.5">
+                <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
                 <span>En línea</span>
               </div>
             </div>
           </div>
 
-          {/* Lado Derecho: 3 Disparadores (Mozo, Mi Cuenta, Salir) */}
-          <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0">
-            {/* 1. Botón Mozo */}
+          {/* Lado Derecho: 4 Disparadores (Ver Pedido, Mozo, Mi Cuenta, Salir) */}
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+            {/* 1. Botón Ver Pedido en Vivo */}
+            <button
+              onClick={() => setMostrarModalPedido(true)}
+              className="flex flex-col items-center group cursor-pointer focus:outline-none"
+              title="Ver estado de mi pedido en vivo"
+            >
+              {todosLosItemsPedido.length > 0 ? (
+                <div className="bg-[#0E6B7E] text-white px-2 py-1.5 rounded-2xl flex items-center gap-1 shadow-xs group-hover:bg-[#0c5665] transition active:scale-95 border border-[#84CC16]/60">
+                  <ChefHat className="w-3.5 h-3.5 text-[#84CC16] flex-shrink-0" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#84CC16] animate-pulse flex-shrink-0"></span>
+                  <span className="text-[10px] sm:text-[11px] font-black text-white whitespace-nowrap leading-none">
+                    {estadoGeneralPedido.label}
+                  </span>
+                </div>
+              ) : (
+                <div className="w-8 h-8 rounded-full bg-[#0E6B7E]/10 hover:bg-[#0E6B7E]/20 text-[#0E6B7E] flex items-center justify-center border border-[#0E6B7E]/20 shadow-xs transition active:scale-95">
+                  <ChefHat className="w-4 h-4 text-[#0E6B7E]" />
+                </div>
+              )}
+              <span className="text-[9px] sm:text-[10px] font-bold text-[#0E6B7E] mt-0.5 leading-none">Mi Pedido</span>
+            </button>
+
+            {/* 2. Botón Mozo */}
             <div className="relative">
               <button
                 onClick={() => setMostrarOpcionesMozo(v => !v)}
@@ -1002,7 +1139,7 @@ export default function ClienteView() {
                 <div className="w-8 h-8 rounded-full bg-[#1E889B] text-white flex items-center justify-center shadow-xs group-hover:bg-[#167080] transition active:scale-95">
                   <Bell className="w-4 h-4 fill-white" />
                 </div>
-                <span className="text-[10px] font-medium text-slate-600 mt-0.5 leading-none">Mozo</span>
+                <span className="text-[9px] sm:text-[10px] font-medium text-slate-600 mt-0.5 leading-none">Mozo</span>
               </button>
 
               {/* Panel de motivos de llamado anclado al header */}
@@ -1029,7 +1166,7 @@ export default function ClienteView() {
               )}
             </div>
 
-            {/* 2. Botón Mi Cuenta / Pagar */}
+            {/* 3. Botón Mi Cuenta / Pagar */}
             <button
               onClick={() => {
                 if (carrito.length > 0) {
@@ -1042,19 +1179,19 @@ export default function ClienteView() {
               className="flex flex-col items-center group cursor-pointer focus:outline-none"
               title="Ver mi cuenta o pagar"
             >
-              <div className="bg-[#0B192C] text-white px-2.5 py-1.5 rounded-2xl flex items-center gap-1.5 shadow-xs group-hover:bg-slate-800 transition active:scale-95">
+              <div className="bg-[#0B192C] text-white px-2 py-1.5 rounded-2xl flex items-center gap-1 shadow-xs group-hover:bg-slate-800 transition active:scale-95">
                 <Receipt className="w-3.5 h-3.5 text-white flex-shrink-0" />
-                <span className="bg-[#0E6B7E] text-white text-[10px] font-black px-1.5 py-0.5 rounded-full min-w-4 text-center leading-none">
+                <span className="bg-[#0E6B7E] text-white text-[9px] font-black px-1.5 py-0.5 rounded-full min-w-3.5 text-center leading-none">
                   {cantItemsHeader}
                 </span>
-                <span className="text-xs font-black text-white whitespace-nowrap">
+                <span className="text-[11px] sm:text-xs font-black text-white whitespace-nowrap">
                   S/ {totalHeaderFormateado}
                 </span>
               </div>
-              <span className="text-[10px] font-medium text-slate-600 mt-0.5 leading-none">Mi Cuenta</span>
+              <span className="text-[9px] sm:text-[10px] font-medium text-slate-600 mt-0.5 leading-none">Mi Cuenta</span>
             </button>
 
-            {/* 3. Botón Salir */}
+            {/* 4. Botón Salir */}
             <button
               onClick={() => {
                 sessionStorage.removeItem('cevicheria_cliente_qr');
@@ -1064,9 +1201,9 @@ export default function ClienteView() {
               title="Salir de la mesa"
             >
               <div className="w-8 h-8 flex items-center justify-center text-slate-400 group-hover:text-slate-700 transition active:scale-95">
-                <LogOut className="w-5 h-5" />
+                <LogOut className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <span className="text-[10px] font-medium text-slate-500 mt-0.5 leading-none">Salir</span>
+              <span className="text-[9px] sm:text-[10px] font-medium text-slate-500 mt-0.5 leading-none">Salir</span>
             </button>
           </div>
         </div>
@@ -2252,6 +2389,300 @@ export default function ClienteView() {
                 </button>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* MODAL / DRAWER: "MI PEDIDO EN VIVO" (RETRO COSTERA MARINA)     */}
+      {/* ============================================================== */}
+      {mostrarModalPedido && (
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-3.5 sm:p-4">
+          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl border-2 border-[#0E6B7E]/20 overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95">
+            {/* Cabecera Azul Petróleo con Borde Ajedrezado */}
+            <div className="bg-[#0E6B7E] text-white px-5 pt-4 pb-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shadow-xs">
+                    <ChefHat className="w-5 h-5 text-[#84CC16]" />
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-black uppercase tracking-widest text-[#84CC16] block leading-none">
+                      SEGUIMIENTO EN VIVO
+                    </span>
+                    <h3 className="titulo-retro text-base text-white tracking-wide mt-0.5">
+                      TU PEDIDO EN VIVO
+                    </h3>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMostrarModalPedido(false)}
+                  className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition cursor-pointer"
+                  title="Cerrar ventana"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between text-xs text-white/90 mt-2.5 pt-2 border-t border-white/15">
+                <span className="font-bold flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-[#84CC16] animate-pulse"></span>
+                  Mesa {sesion?.numero_mesa || 'M-??'}
+                </span>
+                <span className="font-mono font-black bg-[#0B192C]/50 px-2.5 py-0.5 rounded-lg text-[#84CC16] text-[11px] tracking-wider border border-[#84CC16]/30">
+                  {ultimoPedidoRegistrado?.numero_ticket ? `Ticket #${ultimoPedidoRegistrado.numero_ticket}` : 'Comanda Activa'}
+                </span>
+              </div>
+            </div>
+
+            {/* Borde Cenefa Ajedrezada Marina */}
+            <div
+              className="h-2.5 w-full"
+              style={{
+                background: 'repeating-conic-gradient(#0E6B7E 0% 25%, #ffffff 0% 50%) 50% / 10px 10px'
+              }}
+            />
+
+            {/* Barra de Progreso Visual por Etapas (Stepper Horizontal Retro Marino) */}
+            <div className="p-4 bg-white border-b border-slate-100">
+              <div className="flex items-center justify-between relative px-2 mb-3.5">
+                {/* Línea conectora base gris */}
+                <div className="absolute top-4 left-6 right-6 h-1 bg-slate-200 -z-0"></div>
+                {/* Línea conectora activa en azul petróleo */}
+                <div
+                  className="absolute top-4 left-6 h-1 bg-[#0E6B7E] transition-all duration-500 -z-0"
+                  style={{
+                    width:
+                      estadoGeneralPedido.etapa <= 1
+                        ? '0%'
+                        : estadoGeneralPedido.etapa === 2
+                        ? '33%'
+                        : estadoGeneralPedido.etapa === 3
+                        ? '66%'
+                        : '100%'
+                  }}
+                ></div>
+
+                {/* Etapa 1: Recibido */}
+                <div className="flex flex-col items-center relative z-10">
+                  <div
+                    className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-black transition-all ${
+                      estadoGeneralPedido.etapa >= 1
+                        ? 'bg-amber-500 text-white ring-4 ring-amber-100 shadow-xs'
+                        : 'bg-slate-200 text-slate-500'
+                    }`}
+                  >
+                    <Clock className="w-4 h-4" />
+                  </div>
+                  <span
+                    className={`text-[10px] font-bold mt-1 ${
+                      estadoGeneralPedido.etapa >= 1 ? 'text-amber-700' : 'text-slate-400'
+                    }`}
+                  >
+                    Recibido
+                  </span>
+                </div>
+
+                {/* Etapa 2: En Cocina */}
+                <div className="flex flex-col items-center relative z-10">
+                  <div
+                    className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-black transition-all ${
+                      estadoGeneralPedido.etapa >= 2
+                        ? 'bg-[#0E6B7E] text-white ring-4 ring-cyan-100 shadow-xs'
+                        : 'bg-slate-200 text-slate-500'
+                    } ${estadoGeneralPedido.etapa === 2 ? 'animate-pulse' : ''}`}
+                  >
+                    <Flame className="w-4 h-4" />
+                  </div>
+                  <span
+                    className={`text-[10px] font-bold mt-1 ${
+                      estadoGeneralPedido.etapa >= 2 ? 'text-[#0E6B7E]' : 'text-slate-400'
+                    }`}
+                  >
+                    En Cocina
+                  </span>
+                </div>
+
+                {/* Etapa 3: ¡Listo! */}
+                <div className="flex flex-col items-center relative z-10">
+                  <div
+                    className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-black transition-all ${
+                      estadoGeneralPedido.etapa >= 3
+                        ? 'bg-[#84CC16] text-[#0B192C] ring-4 ring-lime-100 shadow-xs'
+                        : 'bg-slate-200 text-slate-500'
+                    } ${estadoGeneralPedido.etapa === 3 ? 'animate-bounce' : ''}`}
+                  >
+                    <Utensils className="w-4 h-4" />
+                  </div>
+                  <span
+                    className={`text-[10px] font-bold mt-1 ${
+                      estadoGeneralPedido.etapa >= 3 ? 'text-lime-700' : 'text-slate-400'
+                    }`}
+                  >
+                    ¡Listo!
+                  </span>
+                </div>
+
+                {/* Etapa 4: Entregado */}
+                <div className="flex flex-col items-center relative z-10">
+                  <div
+                    className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-black transition-all ${
+                      estadoGeneralPedido.etapa >= 4
+                        ? 'bg-[#0B192C] text-white ring-4 ring-slate-200 shadow-xs'
+                        : 'bg-slate-200 text-slate-500'
+                    }`}
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                  </div>
+                  <span
+                    className={`text-[10px] font-bold mt-1 ${
+                      estadoGeneralPedido.etapa >= 4 ? 'text-slate-900' : 'text-slate-400'
+                    }`}
+                  >
+                    Entregado
+                  </span>
+                </div>
+              </div>
+
+              {/* Mensaje descriptivo del estado actual de la comanda */}
+              <div
+                className={`rounded-2xl p-2.5 text-center text-xs font-medium border flex items-center justify-center gap-2 ${
+                  estadoGeneralPedido.etapa === 1
+                    ? 'bg-amber-50 border-amber-200 text-amber-800'
+                    : estadoGeneralPedido.etapa === 2
+                    ? 'bg-[#E2F1F3] border-[#0E6B7E]/30 text-[#0E6B7E]'
+                    : estadoGeneralPedido.etapa === 3
+                    ? 'bg-lime-50 border-[#84CC16]/60 text-slate-900 font-bold'
+                    : estadoGeneralPedido.etapa === 4
+                    ? 'bg-slate-100 border-slate-200 text-slate-700'
+                    : 'bg-slate-50 border-slate-200 text-slate-600'
+                }`}
+              >
+                <span>{estadoGeneralPedido.titulo}</span>
+              </div>
+            </div>
+
+            {/* Lista de Platos del Pedido */}
+            <div className="p-4 overflow-y-auto space-y-2.5 flex-1 bg-[#F6F8F7] max-h-[42vh]">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[11px] font-black text-slate-500 uppercase tracking-wider">
+                  PLATOS EN COMANDA ({todosLosItemsPedido.length})
+                </span>
+                <span className="text-[11px] font-bold text-[#0E6B7E]">
+                  Total: S/ {(cuenta?.total_consumido || 0).toFixed(2)}
+                </span>
+              </div>
+
+              {todosLosItemsPedido.length === 0 ? (
+                <div className="bg-white rounded-2xl p-6 text-center border border-slate-200 space-y-2">
+                  <ChefHat className="w-10 h-10 text-slate-300 mx-auto" />
+                  <p className="text-xs font-bold text-slate-700">Aún no has enviado pedidos a cocina</p>
+                  <p className="text-[11px] text-slate-400">
+                    Agrega tus ceviches y jaleas favoritos desde la carta y confirma tu comanda para ver el seguimiento en vivo.
+                  </p>
+                </div>
+              ) : (
+                todosLosItemsPedido.map((it, idx) => {
+                  const est = it.estado_estacion || 'PENDIENTE';
+                  let badgeData = {
+                    label: 'Recibido ⏳',
+                    clases: 'bg-amber-100 text-amber-900 border-amber-200'
+                  };
+                  if (est === 'PREPARANDO') {
+                    badgeData = {
+                      label: 'En Cocina 🔥',
+                      clases: 'bg-[#E2F1F3] text-[#0E6B7E] border-[#0E6B7E]/30 animate-pulse font-bold'
+                    };
+                  } else if (est === 'LISTO') {
+                    badgeData = {
+                      label: '¡Listo en Barra! 🍽️',
+                      clases: 'bg-lime-100 text-[#0B192C] border-[#84CC16] font-black animate-bounce'
+                    };
+                  } else if (est === 'ENTREGADO') {
+                    badgeData = {
+                      label: 'Entregado ✅',
+                      clases: 'bg-slate-100 text-slate-600 border-slate-200'
+                    };
+                  }
+
+                  const opciones = it.detalle_pedido_opciones || [];
+                  const opcionesTxt = opciones
+                    .map(o => o.opciones_personalizacion?.nombre)
+                    .filter(Boolean)
+                    .join(', ');
+
+                  return (
+                    <div
+                      key={it.id_detalle || idx}
+                      className="bg-white rounded-2xl p-3 border border-[#0E6B7E]/15 shadow-xs flex items-center justify-between gap-3 card-marina"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {/* Miniatura / Avatar marino */}
+                        <div className="w-11 h-11 rounded-xl bg-[#E2F1F3] text-[#0E6B7E] flex items-center justify-center flex-shrink-0 font-bold border border-[#0E6B7E]/20">
+                          <ChefHat className="w-5 h-5 text-[#0E6B7E]" />
+                        </div>
+                        <div className="min-w-0">
+                          <h4 className="font-black text-slate-800 text-xs sm:text-sm truncate">
+                            {it.cantidad}x {it.platos?.nombre || 'Plato'}
+                          </h4>
+                          {opcionesTxt && (
+                            <p className="text-[11px] text-[#0E6B7E] font-medium truncate mt-0.5">
+                              {opcionesTxt}
+                            </p>
+                          )}
+                          {it.observaciones_item && (
+                            <p className="text-[10px] text-slate-400 italic truncate">
+                              Obs: {it.observaciones_item}
+                            </p>
+                          )}
+                          <span className="text-[11px] font-bold text-slate-600 block mt-0.5">
+                            S/ {(Number(it.subtotal_total || it.subtotal_base || 0)).toFixed(2)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Badge individual del estado */}
+                      <span
+                        className={`text-[10px] px-2.5 py-1 rounded-full border flex-shrink-0 whitespace-nowrap ${badgeData.clases}`}
+                      >
+                        {badgeData.label}
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Acciones dentro del modal */}
+            <div className="p-4 bg-white border-t border-slate-200 space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMostrarModalPedido(false);
+                  setPestana('carta');
+                }}
+                className="w-full bg-[#F6F8F7] hover:bg-slate-100 text-slate-700 text-xs font-bold py-2.5 rounded-xl border border-slate-200 transition cursor-pointer"
+              >
+                ← Seguir pidiendo de la Carta
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMostrarModalPedido(false);
+                  if (carrito.length > 0) {
+                    setPestanaModalCheckout('digital');
+                    setMostrarModalCheckoutSimulado(true);
+                  } else {
+                    setPestana('cuenta');
+                  }
+                }}
+                className="w-full bg-[#84CC16] hover:bg-[#65a30d] text-[#0B192C] text-xs font-black py-3 rounded-xl shadow-md transition cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                <Receipt className="w-4 h-4" />
+                Ir a Mi Cuenta / Pagar (S/ {(cuenta?.saldo_pendiente || 0).toFixed(2)})
+              </button>
+            </div>
           </div>
         </div>
       )}
