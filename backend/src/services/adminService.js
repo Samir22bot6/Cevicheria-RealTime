@@ -944,7 +944,6 @@ export const AdminService = {
     mockDb.usuarios.splice(index, 1);
     return { eliminada: true, id_usuario: id };
   },
-  },
 
   // ==========================================
   // 6. GESTIÓN DE PERSONALIZACIONES (grupos_opciones + opciones_personalizacion)
