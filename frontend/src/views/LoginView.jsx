@@ -18,8 +18,16 @@ export default function LoginView() {
     if (qrTokenCliente && !estaAutenticado) {
       navigate(`/mesa/${qrTokenCliente}`, { replace: true });
     } else if (estaAutenticado) {
-      if (usuario?.rol === 'ADMIN' || usuario?.rol === 'MOZO' || usuario?.rol === 'CAJERO') {
+      if (usuario?.rol === 'ADMIN') {
         navigate('/admin', { replace: true });
+      } else if (usuario?.rol === 'MOZO') {
+        navigate('/mozo', { replace: true });
+      } else if (usuario?.rol === 'CAJERO') {
+        navigate('/cajero', { replace: true });
+      } else if (usuario?.rol === 'COCINA_FRIA') {
+        navigate('/cocina-fria', { replace: true });
+      } else if (usuario?.rol === 'COCINA_CALIENTE') {
+        navigate('/cocina-caliente', { replace: true });
       } else {
         navigate('/cocina', { replace: true });
       }
@@ -38,8 +46,17 @@ export default function LoginView() {
         sessionStorage.removeItem('cevicheria_cliente_qr');
         iniciarSesion(res.data.token, res.data.usuario);
 
-        if (res.data.usuario.rol === 'ADMIN' || res.data.usuario.rol === 'MOZO') {
+        const rol = res.data.usuario.rol;
+        if (rol === 'ADMIN') {
           navigate('/admin');
+        } else if (rol === 'MOZO') {
+          navigate('/mozo');
+        } else if (rol === 'CAJERO') {
+          navigate('/cajero');
+        } else if (rol === 'COCINA_FRIA') {
+          navigate('/cocina-fria');
+        } else if (rol === 'COCINA_CALIENTE') {
+          navigate('/cocina-caliente');
         } else {
           navigate('/cocina');
         }

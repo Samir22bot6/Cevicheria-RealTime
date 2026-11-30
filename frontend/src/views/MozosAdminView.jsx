@@ -1076,6 +1076,43 @@ export default function MozosAdminView() {
           </div>
         </div>
 
+        {/* Barra de Accesos Rápidos a Paneles Operativos */}
+        <div className="bg-[#0B192C]/90 px-6 py-2 flex flex-wrap items-center justify-between text-xs border-t border-white/10 gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-bold text-[11px] uppercase tracking-wider text-slate-300">Paneles Operativos:</span>
+            <button
+              onClick={() => navigate('/mozo')}
+              className="bg-white/10 hover:bg-[#84CC16] hover:text-[#0B192C] text-white px-2.5 py-1 rounded-lg font-bold transition flex items-center gap-1 cursor-pointer"
+            >
+              🚶‍♂️ Salón Mozo
+            </button>
+            <button
+              onClick={() => navigate('/cajero')}
+              className="bg-white/10 hover:bg-[#84CC16] hover:text-[#0B192C] text-white px-2.5 py-1 rounded-lg font-bold transition flex items-center gap-1 cursor-pointer"
+            >
+              💵 Caja
+            </button>
+            <button
+              onClick={() => navigate('/cocina-fria')}
+              className="bg-white/10 hover:bg-[#84CC16] hover:text-[#0B192C] text-white px-2.5 py-1 rounded-lg font-bold transition flex items-center gap-1 cursor-pointer"
+            >
+              🐟 Barra Fría
+            </button>
+            <button
+              onClick={() => navigate('/cocina-caliente')}
+              className="bg-white/10 hover:bg-[#84CC16] hover:text-[#0B192C] text-white px-2.5 py-1 rounded-lg font-bold transition flex items-center gap-1 cursor-pointer"
+            >
+              🔥 Cocina Caliente
+            </button>
+            <button
+              onClick={() => navigate('/cocina')}
+              className="bg-white/10 hover:bg-[#84CC16] hover:text-[#0B192C] text-white px-2.5 py-1 rounded-lg font-bold transition flex items-center gap-1 cursor-pointer"
+            >
+              👨‍🍳 KDS General
+            </button>
+          </div>
+        </div>
+
         {/* Cenefa Ajedrezada Marina */}
         <div className="h-2.5 w-full borde-ajedrez" />
       </header>

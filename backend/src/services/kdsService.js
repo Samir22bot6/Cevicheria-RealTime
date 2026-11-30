@@ -8,7 +8,13 @@ export const KdsService = {
       try {
         let query = supabase.from('vw_kds_cocina').select('*');
         if (estacion && estacion !== 'TODAS') {
-          query = query.eq('estacion', estacion);
+          if (estacion === 'FRIA' || estacion === 'BARRA_FRIA') {
+            query = query.in('estacion', ['BARRA_FRIA', 'FRIA']);
+          } else if (estacion === 'CALIENTE' || estacion === 'COCINA_CALIENTE') {
+            query = query.in('estacion', ['COCINA_CALIENTE', 'CALIENTE']);
+          } else {
+            query = query.eq('estacion', estacion);
+          }
         }
         const { data, error } = await query;
         if (!error && data) {
@@ -35,7 +41,14 @@ export const KdsService = {
       const estacionObj = plato ? mockDb.estaciones_cocina.find(e => e.id_estacion === plato.id_estacion) : null;
       const estacionNombre = estacionObj ? estacionObj.nombre : 'BARRA_FRIA';
 
-      if (estacion && estacion !== 'TODAS' && estacionNombre !== estacion) {
+      const coincideEstacion =
+        !estacion ||
+        estacion === 'TODAS' ||
+        ((estacion === 'FRIA' || estacion === 'BARRA_FRIA') && (estacionNombre === 'BARRA_FRIA' || plato?.area_cocina === 'FRIA')) ||
+        ((estacion === 'CALIENTE' || estacion === 'COCINA_CALIENTE') && (estacionNombre === 'COCINA_CALIENTE' || plato?.area_cocina === 'CALIENTE')) ||
+        estacionNombre === estacion;
+
+      if (!coincideEstacion) {
         continue;
       }
 

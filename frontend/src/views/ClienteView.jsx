@@ -29,7 +29,9 @@ import {
   FileText,
   QrCode,
   LogOut,
-  Flame
+  Flame,
+  ChevronLeft,
+  CookingPot
 } from 'lucide-react';
 
 export default function ClienteView() {
@@ -73,8 +75,29 @@ export default function ClienteView() {
   const [obsItem, setObsItem] = useState('');
   const [cantidadItem, setCantidadItem] = useState(1);
 
-  // Carrito local para pedido
-  const [carrito, setCarrito] = useState([]);
+  // Carrito local para pedido con persistencia por mesa / qrToken
+  const [carrito, setCarrito] = useState(() => {
+    try {
+      const draft = localStorage.getItem(`sin_espinas_mesa_${qrToken}`);
+      return draft ? JSON.parse(draft) : [];
+    } catch (e) {
+      return [];
+    }
+  });
+
+  // Pantalla completa "Ver Pedido en Vivo" (Estilo Poster Retro)
+  const [vistaVerPedidoVivo, setVistaVerPedidoVivo] = useState(false);
+
+  // Sincronizar persistencia del carrito borrador en localStorage
+  useEffect(() => {
+    try {
+      if (qrToken) {
+        localStorage.setItem(`sin_espinas_mesa_${qrToken}`, JSON.stringify(carrito));
+      }
+    } catch (e) {
+      console.warn('Error persistiendo carrito en localStorage:', e);
+    }
+  }, [carrito, qrToken]);
 
   // Cuenta y pedidos en vivo
   const [cuenta, setCuenta] = useState(null);
@@ -1024,6 +1047,8 @@ export default function ClienteView() {
       return {
         etapa: 0,
         label: 'Ver Pedido',
+        badgeTexto: 'Sin Pedidos',
+        porcentajeProgreso: 0,
         titulo: 'Aún no tienes pedidos enviados a cocina',
         badgeColor: 'bg-slate-100 text-slate-500 border border-slate-200'
       };
@@ -1034,6 +1059,8 @@ export default function ClienteView() {
       return {
         etapa: 4,
         label: 'Entregado',
+        badgeTexto: 'Entregado',
+        porcentajeProgreso: 100,
         titulo: '¡Provecho! Todos tus platos han sido entregados en mesa 🐟',
         badgeColor: 'bg-[#0B192C] text-white border border-[#0B192C]'
       };
@@ -1044,6 +1071,8 @@ export default function ClienteView() {
       return {
         etapa: 3,
         label: '¡Listo!',
+        badgeTexto: '¡Listo!',
+        porcentajeProgreso: 85,
         titulo: '¡Tus platos están listos en barra! El mozo los está llevando 🍽️',
         badgeColor: 'bg-[#84CC16] text-[#0B192C] font-black border border-[#84CC16]'
       };
@@ -1054,6 +1083,8 @@ export default function ClienteView() {
       return {
         etapa: 2,
         label: 'Preparando',
+        badgeTexto: 'Cocinando',
+        porcentajeProgreso: 55,
         titulo: '🔥 Tus platos están en plena preparación con pesca fresca del día',
         badgeColor: 'bg-[#0E6B7E] text-white border border-[#0E6B7E]'
       };
@@ -1062,6 +1093,8 @@ export default function ClienteView() {
     return {
       etapa: 1,
       label: 'Recibido',
+      badgeTexto: 'Recibido',
+      porcentajeProgreso: 25,
       titulo: '⏳ Comanda recibida. Cocina está organizando tu pedido',
       badgeColor: 'bg-amber-500 text-white border border-amber-400'
     };
@@ -1109,7 +1142,7 @@ export default function ClienteView() {
           <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
             {/* 1. Botón Ver Pedido en Vivo */}
             <button
-              onClick={() => setMostrarModalPedido(true)}
+              onClick={() => setVistaVerPedidoVivo(true)}
               className="flex flex-col items-center group cursor-pointer focus:outline-none"
               title="Ver estado de mi pedido en vivo"
             >
@@ -2682,6 +2715,158 @@ export default function ClienteView() {
                 <Receipt className="w-4 h-4" />
                 Ir a Mi Cuenta / Pagar (S/ {(cuenta?.saldo_pendiente || 0).toFixed(2)})
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* PANTALLA COMPLETA "VER PEDIDO EN VIVO" (ESTILO POSTER RETRO)   */}
+      {/* ============================================================== */}
+      {vistaVerPedidoVivo && (
+        <div className="fixed inset-0 z-50 bg-[#0B192C] flex flex-col justify-between overflow-y-auto animate-in fade-in duration-200">
+          {/* 1. Header superior */}
+          <div className="p-4 sm:p-5 flex items-center justify-between">
+            <button
+              onClick={() => setVistaVerPedidoVivo(false)}
+              className="w-10 h-10 rounded-full bg-[#F6F8F7] text-[#0B192C] flex items-center justify-center shadow-md hover:bg-white active:scale-95 transition cursor-pointer"
+              title="Volver a la carta"
+            >
+              <ChevronLeft className="w-6 h-6 stroke-[2.5]" />
+            </button>
+            <div className="bg-[#2DD4BF] text-[#0B192C] font-black text-xs px-3.5 py-1.5 rounded-full shadow-sm tracking-wide">
+              Mesa {sesion?.numero_mesa ? sesion.numero_mesa.replace(/^M-0?/, '') : '1'}
+            </div>
+          </div>
+
+          {/* 2. Hero Tipográfico de Estado Gigante */}
+          <div className="px-5 pt-2 pb-6 flex-1 flex flex-col justify-center">
+            {/* Círculo menta con campana / cloche marino */}
+            <div className="w-16 h-16 rounded-full bg-[#2DD4BF] flex items-center justify-center mb-6 shadow-lg shadow-teal-500/20">
+              <CookingPot className="w-8 h-8 text-[#0B192C]" />
+            </div>
+
+            {/* Tipografía gigante en mayúsculas condensadas estilo poster retro */}
+            <div className="mb-6">
+              {estadoGeneralPedido.etapa <= 1 && (
+                <h2 className="text-4xl sm:text-5xl font-black uppercase tracking-tight leading-[0.95]">
+                  <span className="text-[#F6F8F7] block">TU PEDIDO</span>
+                  <span className="text-[#FDE047] block">FUE RECIBIDO</span>
+                </h2>
+              )}
+              {estadoGeneralPedido.etapa === 2 && (
+                <h2 className="text-4xl sm:text-5xl font-black uppercase tracking-tight leading-[0.95]">
+                  <span className="text-[#F6F8F7] block">TU PEDIDO</span>
+                  <span className="text-[#F6F8F7] block">SE ESTÁ</span>
+                  <span className="text-[#FDE047] block">COCINANDO</span>
+                </h2>
+              )}
+              {estadoGeneralPedido.etapa === 3 && (
+                <h2 className="text-4xl sm:text-5xl font-black uppercase tracking-tight leading-[0.95]">
+                  <span className="text-[#F6F8F7] block">¡TU PEDIDO</span>
+                  <span className="text-[#84CC16] block">ESTÁ LISTO!</span>
+                </h2>
+              )}
+              {estadoGeneralPedido.etapa === 4 && (
+                <h2 className="text-4xl sm:text-5xl font-black uppercase tracking-tight leading-[0.95]">
+                  <span className="text-[#F6F8F7] block">PEDIDO</span>
+                  <span className="text-[#2DD4BF] block">ENTREGADO</span>
+                  <span className="text-[#F6F8F7] block">EN MESA</span>
+                </h2>
+              )}
+            </div>
+
+            {/* Barra de progreso horizontal redondeada en amarillo limón */}
+            <div className="w-full bg-white/15 h-2.5 rounded-full overflow-hidden mb-8">
+              <div
+                className="bg-[#FDE047] h-full rounded-full transition-all duration-700 ease-out shadow-xs"
+                style={{ width: `${estadoGeneralPedido.porcentajeProgreso}%` }}
+              />
+            </div>
+
+            {/* 3. Tarjeta Translúcida de Detalle del Pedido */}
+            <div className="bg-white/5 border border-white/10 rounded-2xl p-4 sm:p-5 backdrop-blur-md shadow-lg">
+              <div className="flex justify-between items-center mb-3">
+                <span className="text-xs font-medium text-[#2DD4BF]">
+                  {ultimoPedidoRegistrado?.creado_en
+                    ? `Pedido de las ${new Date(ultimoPedidoRegistrado.creado_en).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}`
+                    : 'Pedido en curso'}
+                </span>
+                <span className="text-xs font-black text-[#FDE047] tracking-wide">
+                  {estadoGeneralPedido.badgeTexto}
+                </span>
+              </div>
+
+              {/* Listado limpio de platos */}
+              <div className="text-sm font-semibold text-[#F6F8F7] leading-relaxed mb-4">
+                {todosLosItemsPedido.length > 0 ? (
+                  todosLosItemsPedido.map((it, idx) => (
+                    <span key={idx}>
+                      {it.cantidad}× {it.platos?.nombre || 'Plato'}
+                      {idx < todosLosItemsPedido.length - 1 ? ', ' : ''}
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-white/60">Aún no hay platos enviados a cocina</span>
+                )}
+              </div>
+
+              {/* 4 Segmentos Horizontales que se iluminan progresivamente */}
+              <div className="grid grid-cols-4 gap-2">
+                {[1, 2, 3, 4].map(seg => (
+                  <div
+                    key={seg}
+                    className={`h-1.5 rounded-full transition-all duration-500 ${
+                      seg <= estadoGeneralPedido.etapa
+                        ? 'bg-[#2DD4BF] shadow-xs'
+                        : 'bg-white/15'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* 4. Panel Inferior Crema con Borde Ajedrezado Marino */}
+          <div className="bg-[#F6F8F7] text-[#0B192C] rounded-t-3xl overflow-hidden shadow-2xl flex-shrink-0">
+            {/* Cenefa Ajedrezada Marina */}
+            <div
+              className="h-2.5 w-full"
+              style={{
+                background: 'repeating-conic-gradient(#0E6B7E 0% 25%, #ffffff 0% 50%) 50% / 10px 10px'
+              }}
+            />
+
+            <div className="p-5 sm:p-6">
+              <div className="flex justify-between items-baseline mb-4">
+                <span className="text-sm font-semibold text-slate-600">Total consumido</span>
+                <span className="text-3xl font-black text-[#0B192C] tracking-tight">
+                  S/ {(cuenta?.total_consumido || 0).toFixed(2)}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  onClick={() => setVistaVerPedidoVivo(false)}
+                  className="bg-[#0B192C] text-[#FDE047] hover:bg-slate-900 font-bold py-3.5 px-4 rounded-2xl text-xs sm:text-sm shadow-md transition active:scale-95 cursor-pointer text-center"
+                >
+                  Pedir algo más
+                </button>
+                <button
+                  onClick={() => {
+                    setVistaVerPedidoVivo(false);
+                    if (carrito.length > 0) {
+                      setPestanaModalCheckout('digital');
+                      setMostrarModalCheckoutSimulado(true);
+                    } else {
+                      setPestana('cuenta');
+                    }
+                  }}
+                  className="border-2 border-[#0B192C] text-[#0B192C] hover:bg-slate-100 font-bold py-3.5 px-4 rounded-2xl text-xs sm:text-sm transition active:scale-95 cursor-pointer text-center"
+                >
+                  Pedir la cuenta
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -1,17 +1,31 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { api, socket } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast, ToastContainer } from '../components/Toast';
 import { ChefHat, Clock, CheckCircle, Flame, ArrowLeft, RefreshCw, LogOut } from 'lucide-react';
 
-export default function CocinaKdsView() {
-  const [estacion, setEstacion] = useState('TODAS');
-  const [items, setItems] = useState([]);
-  const [cargando, setCargando] = useState(true);
+export default function CocinaKdsView({ estacionProp }) {
+  const location = useLocation();
   const { usuario, cerrarSesion } = useAuth();
   const navigate = useNavigate();
   const { showToast, toasts, dismissToast } = useToast();
+
+  const determinarEstacionInicial = () => {
+    if (estacionProp) return estacionProp;
+    if (location.pathname.includes('fria') || usuario?.rol === 'COCINA_FRIA') return 'BARRA_FRIA';
+    if (location.pathname.includes('caliente') || usuario?.rol === 'COCINA_CALIENTE') return 'COCINA_CALIENTE';
+    return 'TODAS';
+  };
+
+  const [estacion, setEstacion] = useState(determinarEstacionInicial);
+  const [items, setItems] = useState([]);
+  const [cargando, setCargando] = useState(true);
+
+  // Sincronizar si cambia la URL o prop
+  useEffect(() => {
+    setEstacion(determinarEstacionInicial());
+  }, [location.pathname, estacionProp]);
 
   const reproducirCampanaCocina = () => {
     try {
@@ -138,10 +152,16 @@ export default function CocinaKdsView() {
             />
             <div>
               <h1 className="titulo-retro text-lg tracking-wide leading-none text-white">
-                SIN ESPINAS — KDS COCINA
+                {estacion === 'BARRA_FRIA' ? 'SIN ESPINAS — BARRA FRÍA 🐟' :
+                 estacion === 'COCINA_CALIENTE' ? 'SIN ESPINAS — COCINA CALIENTE 🔥' :
+                 estacion === 'BAR_BEBIDAS' ? 'SIN ESPINAS — BAR Y BEBIDAS 🍹' :
+                 'SIN ESPINAS — KDS COCINA'}
               </h1>
               <span className="text-[10px] text-cyan-100 font-bold uppercase tracking-wider block mt-0.5">
-                Control de Comandas por Estación
+                {estacion === 'BARRA_FRIA' ? 'Ceviches, Tiraditos y Entradas Frías' :
+                 estacion === 'COCINA_CALIENTE' ? 'Chicharrones, Jaleas, Arroces y Sopas' :
+                 estacion === 'BAR_BEBIDAS' ? 'Bebidas, Cervezas y Coctelería' :
+                 'Control de Comandas por Estación'}
               </span>
             </div>
           </div>

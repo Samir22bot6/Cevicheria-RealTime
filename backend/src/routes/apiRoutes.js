@@ -12,6 +12,8 @@ import { AuthController } from '../controllers/authController.js';
 import { AdminController } from '../controllers/adminController.js';
 import { PagosController } from '../controllers/pagosController.js';
 import { CajaController } from '../controllers/cajaController.js';
+import { MozoController } from '../controllers/mozoController.js';
+import { CajeroController } from '../controllers/cajeroController.js';
 import { verificarAuth, requerirRol, validarSesionActiva } from '../middlewares/authMiddleware.js';
 
 const router = Router();
@@ -46,6 +48,42 @@ router.post('/pagos/webhook', PagosController.webhook);
 // Gestión de Caja y Tickets Presenciales
 router.get('/caja/tickets-pendientes', CajaController.obtenerTicketsPendientes);
 router.post('/caja/confirmar-cobro', CajaController.confirmarCobro);
+
+// ==========================================
+// 2.2 GESTIÓN OPERATIVA MOZO Y CAJERO
+// ==========================================
+router.get('/mozo/llamados', verificarAuth, requerirRol('ADMIN', 'MOZO'), MozoController.listarLlamados);
+router.post('/mozo/llamados', MozoController.registrarLlamado);
+router.patch('/mozo/llamados/:id/atender', verificarAuth, requerirRol('ADMIN', 'MOZO'), MozoController.atenderLlamado);
+
+router.get('/cajero/mesas', verificarAuth, requerirRol('ADMIN', 'CAJERO'), CajeroController.listarMesasCobro);
+router.get('/cajero/metricas', verificarAuth, requerirRol('ADMIN', 'CAJERO'), CajeroController.obtenerMetricasTurno);
+router.post('/cajero/cobrar-mesa', verificarAuth, requerirRol('ADMIN', 'CAJERO'), CajeroController.cobrarMesa);
+
+// Acceso compartido a mesas y zonas para Mozo, Cajero y Admin
+router.get('/operaciones/mesas', verificarAuth, requerirRol('ADMIN', 'MOZO', 'CAJERO'), AdminController.listarMesas);
+router.get('/operaciones/zonas', verificarAuth, requerirRol('ADMIN', 'MOZO', 'CAJERO'), AdminController.listarZonas);
+router.get('/operaciones/mesas/:id_mesa/sesion-activa', verificarAuth, requerirRol('ADMIN', 'MOZO', 'CAJERO'), async (req, res) => {
+  try {
+    const { SesionService } = await import('../services/sesionService.js');
+    const sesion = await SesionService.obtenerSesionActivaPorMesa(req.params.id_mesa);
+    res.json({ ok: true, data: sesion });
+  } catch (e) {
+    res.status(400).json({ ok: false, error: e.message });
+  }
+});
+router.post('/operaciones/mesas/:id_mesa/asignar-mozo', verificarAuth, requerirRol('ADMIN', 'MOZO'), async (req, res) => {
+  try {
+    const { SesionService } = await import('../services/sesionService.js');
+    const { id_mozo } = req.body;
+    const sesion = await SesionService.obtenerSesionActivaPorMesa(req.params.id_mesa);
+    if (!sesion) return res.status(404).json({ ok: false, error: 'No hay sesión abierta en esta mesa' });
+    const actualizada = await SesionService.asignarMozoSesion(sesion.id_sesion, id_mozo);
+    res.json({ ok: true, data: actualizada });
+  } catch (e) {
+    res.status(400).json({ ok: false, error: e.message });
+  }
+});
 
 // ==========================================
 // 3. KDS COCINA (Protegido para roles de cocina y admin)

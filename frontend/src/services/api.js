@@ -488,5 +488,79 @@ export const api = {
       body: JSON.stringify(datos)
     });
     return res.json();
+  },
+
+  // --- OPERACIONES: MOZO ---
+  async mozoListarLlamados() {
+    const res = await fetch(`${API_BASE_URL}/mozo/llamados`, { headers: getHeaders() });
+    return res.json();
+  },
+
+  async mozoAtenderLlamado(id) {
+    const res = await fetch(`${API_BASE_URL}/mozo/llamados/${id}/atender`, {
+      method: 'PATCH',
+      headers: getHeaders()
+    });
+    return res.json();
+  },
+
+  async mozoRegistrarLlamado(datos) {
+    const res = await fetch(`${API_BASE_URL}/mozo/llamados`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(datos)
+    });
+    return res.json();
+  },
+
+  async operacionesListarMesas() {
+    const res = await fetch(`${API_BASE_URL}/operaciones/mesas`, { headers: getHeaders() });
+    return res.json();
+  },
+
+  async operacionesListarZonas() {
+    const res = await fetch(`${API_BASE_URL}/operaciones/zonas`, { headers: getHeaders() });
+    return res.json();
+  },
+
+  async operacionesObtenerSesionMesa(id_mesa) {
+    const res = await fetch(`${API_BASE_URL}/operaciones/mesas/${id_mesa}/sesion-activa`, {
+      headers: getHeaders()
+    });
+    return res.json();
+  },
+
+  // --- OPERACIONES: CAJERO ---
+  async cajeroListarMesas() {
+    const res = await fetch(`${API_BASE_URL}/cajero/mesas`, { headers: getHeaders() });
+    return res.json();
+  },
+
+  async cajeroObtenerMetricas() {
+    const res = await fetch(`${API_BASE_URL}/cajero/metricas`, { headers: getHeaders() });
+    return res.json();
+  },
+
+  async cajeroCobrarMesa(datos) {
+    const res = await fetch(`${API_BASE_URL}/cajero/cobrar-mesa`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(datos)
+    });
+    return res.json();
+  },
+
+  async cajaListarTicketsPendientes() {
+    const res = await fetch(`${API_BASE_URL}/caja/tickets-pendientes`, { headers: getHeaders() });
+    return res.json();
+  },
+
+  async cajaConfirmarCobro(datos) {
+    const res = await fetch(`${API_BASE_URL}/caja/confirmar-cobro`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(datos)
+    });
+    return res.json();
   }
 };

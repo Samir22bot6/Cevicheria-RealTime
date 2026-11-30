@@ -13,9 +13,11 @@ export default function HomeRedirect() {
 
   // 2. Si es personal autenticado
   if (estaAutenticado) {
-    if (usuario?.rol === 'ADMIN' || usuario?.rol === 'MOZO' || usuario?.rol === 'CAJERO') {
-      return <Navigate to="/admin" replace />;
-    }
+    if (usuario?.rol === 'ADMIN') return <Navigate to="/admin" replace />;
+    if (usuario?.rol === 'MOZO') return <Navigate to="/mozo" replace />;
+    if (usuario?.rol === 'CAJERO') return <Navigate to="/cajero" replace />;
+    if (usuario?.rol === 'COCINA_FRIA') return <Navigate to="/cocina-fria" replace />;
+    if (usuario?.rol === 'COCINA_CALIENTE') return <Navigate to="/cocina-caliente" replace />;
     return <Navigate to="/cocina" replace />;
   }
 
