@@ -160,8 +160,8 @@ export const api = {
   },
 
   // --- CAJA Y TICKETS PRESENCIALES ---
-  async obtenerTicketsCaja() {
-    const res = await fetch(`${API_BASE_URL}/caja/tickets-pendientes`, {
+  async obtenerTicketsCaja(filtro = 'TODOS') {
+    const res = await fetch(`${API_BASE_URL}/caja/tickets?filtro=${filtro}`, {
       headers: getHeaders()
     });
     return res.json();
@@ -558,8 +558,21 @@ export const api = {
     return res.json();
   },
 
+  async liberarMesa(id_mesa) {
+    const res = await fetch(`${API_BASE_URL}/operaciones/mesas/${id_mesa}/liberar`, {
+      method: 'POST',
+      headers: getHeaders()
+    });
+    return res.json();
+  },
+
   async cajaListarTicketsPendientes() {
     const res = await fetch(`${API_BASE_URL}/caja/tickets-pendientes`, { headers: getHeaders() });
+    return res.json();
+  },
+
+  async cajaListarTickets(filtro = 'TODOS') {
+    const res = await fetch(`${API_BASE_URL}/caja/tickets?filtro=${filtro}`, { headers: getHeaders() });
     return res.json();
   },
 

@@ -88,6 +88,8 @@ export default function MozosAdminView() {
   const [ticketsCaja, setTicketsCaja] = useState([]);
   const [cargandoTicketsCaja, setCargandoTicketsCaja] = useState(false);
   const [filtroTicketCaja, setFiltroTicketCaja] = useState('');
+  const [filtroTicketEstado, setFiltroTicketEstado] = useState('TODOS');
+  const [ticketImpresion, setTicketImpresion] = useState(null);
 
   // Modales
   const [modalZona, setModalZona] = useState({ abierto: false, modo: 'crear', datos: { nombre: '', descripcion: '', activa: true } });
@@ -254,10 +256,10 @@ export default function MozosAdminView() {
   };
 
   // 1. Cargar datos iniciales de forma resiliente
-  const cargarTicketsCaja = async () => {
+  const cargarTicketsCaja = async (filtro = filtroTicketEstado) => {
     try {
       setCargandoTicketsCaja(true);
-      const res = await api.obtenerTicketsCaja();
+      const res = await api.obtenerTicketsCaja(filtro);
       if (res?.ok && Array.isArray(res.data)) {
         setTicketsCaja(res.data);
       }
@@ -445,26 +447,64 @@ export default function MozosAdminView() {
   };
 
   const ejecutarCobroAdmin = async () => {
-    if (!modalCobroMesa.cuenta) return;
+    if (!modalCobroMesa.mesa) return;
     setModalCobroMesa(prev => ({ ...prev, procesando: true }));
     try {
+      const saldo = Number(modalCobroMesa.cuenta?.saldo_pendiente || 0);
+
+      // Si el cliente ya pagó (saldo 0) o no tiene saldo pendiente, liberar directamente sin fallar
+      if (saldo <= 0) {
+        const resLib = await api.liberarMesa(modalCobroMesa.mesa.id_mesa);
+        if (resLib.ok) {
+          showToast('success', '✅ Mesa liberada', `La mesa ${modalCobroMesa.mesa.numero_mesa} fue liberada con éxito.`);
+          setModalCobroMesa({ abierto: false, mesa: null, cuenta: null, metodo: 'EFECTIVO', propina: 0, procesando: false });
+          cargarTodo();
+          return;
+        }
+      }
+
       const res = await api.pagar({
         id_sesion: modalCobroMesa.cuenta.id_sesion,
         metodo_pago: modalCobroMesa.metodo,
-        monto: modalCobroMesa.cuenta.saldo_pendiente,
+        monto: saldo,
         propina: Number(modalCobroMesa.propina) || 0,
         referencia_pasarela: `CAJA-${usuario?.nombres}`,
         id_cajero: usuario?.id_usuario
       });
 
       if (res.ok) {
-        showToast('success', '✅ Cobro registrado', `Cobro exitoso por ${usuario?.nombres}`);
+        showToast('success', '✅ Cobro registrado y mesa liberada', `Cobro exitoso por ${usuario?.nombres}`);
         setModalCobroMesa({ abierto: false, mesa: null, cuenta: null, metodo: 'EFECTIVO', propina: 0, procesando: false });
         cargarTodo();
       } else showToast('error', 'Error del servidor', res.error || 'Ocurrió un error inesperado.');
     } catch (e) {
       showToast('error', 'Error de pago', 'No se pudo registrar el pago.');
+    } finally {
+      setModalCobroMesa(prev => ({ ...prev, procesando: false }));
     }
+  };
+
+  const handleLiberarMesa = (mesa) => {
+    abrirConfirmacion({
+      titulo: `¿Liberar Mesa ${mesa.numero_mesa}?`,
+      mensaje: `¿Deseas marcar la mesa ${mesa.numero_mesa} como libre? Si tenía pedidos o una sesión activa, quedará cerrada y disponible para nuevos comensales.`,
+      tipo: 'advertencia',
+      textoBoton: 'Sí, liberar mesa',
+      onConfirmar: async () => {
+        try {
+          const res = await api.liberarMesa(mesa.id_mesa);
+          if (res.ok) {
+            showToast('success', 'Mesa liberada', `La mesa ${mesa.numero_mesa} ahora está libre.`);
+            setMesas(prev => prev.map(m => m.id_mesa === mesa.id_mesa ? { ...m, estado: 'LIBRE' } : m));
+            cargarTodo();
+          } else {
+            showToast('error', 'Error al liberar', res.error || 'Ocurrió un error inesperado.');
+          }
+        } catch (e) {
+          showToast('error', 'Error', e.message || 'Error de conexión.');
+        }
+      }
+    });
   };
 
   // --- ASIGNAR MOZO A MESA ---
@@ -1005,10 +1045,11 @@ export default function MozosAdminView() {
           body * {
             visibility: hidden;
           }
-          #seccion-impresion-qr, #seccion-impresion-qr * {
+          #seccion-impresion-qr, #seccion-impresion-qr *,
+          #seccion-impresion-ticket, #seccion-impresion-ticket * {
             visibility: visible;
           }
-          #seccion-impresion-qr {
+          #seccion-impresion-qr, #seccion-impresion-ticket {
             position: absolute;
             left: 0;
             top: 0;
@@ -1279,12 +1320,21 @@ export default function MozosAdminView() {
                                         </button>
                                       </div>
 
-                                      <button
-                                        onClick={() => abrirAsignarMozo(mesa)}
-                                        className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold py-1 rounded-md"
-                                      >
-                                        👤 Asignar Mozo
-                                      </button>
+                                        <div className="flex gap-1">
+                                          <button
+                                            onClick={() => handleLiberarMesa(mesa)}
+                                            className="flex-1 bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-bold py-1.5 rounded-lg flex items-center justify-center gap-1 shadow-xs transition cursor-pointer"
+                                            title="Liberar mesa sin necesidad de cobrar"
+                                          >
+                                            🔓 Liberar Mesa
+                                          </button>
+                                          <button
+                                            onClick={() => abrirAsignarMozo(mesa)}
+                                            className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold py-1.5 rounded-lg transition cursor-pointer"
+                                          >
+                                            👤 Asignar Mozo
+                                          </button>
+                                        </div>
                                     </>
                                   ) : (
                                     <button
@@ -1382,6 +1432,36 @@ export default function MozosAdminView() {
                   </div>
                 </div>
 
+                {/* Filtros por Estado y Búsqueda */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    {[
+                      { id: 'TODOS', label: 'Todos los Tickets' },
+                      { id: 'PENDIENTE', label: '🔴 Por Cobrar en Caja' },
+                      { id: 'PAGADO', label: '🟢 Pagados / En Cocina' }
+                    ].map(f => (
+                      <button
+                        key={f.id}
+                        onClick={() => {
+                          setFiltroTicketEstado(f.id);
+                          cargarTicketsCaja(f.id);
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                          filtroTicketEstado === f.id
+                            ? 'bg-[#0E6B7E] text-white shadow-sm'
+                            : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="text-xs text-slate-500 font-semibold">
+                    Mostrando <strong>{ticketsCaja.length}</strong> tickets
+                  </div>
+                </div>
+
                 {/* Filtro y Estadísticas Rápidas */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="sm:col-span-2 relative">
@@ -1396,11 +1476,13 @@ export default function MozosAdminView() {
                   </div>
                   <div className="bg-ocean-900 text-white rounded-2xl p-3 px-4 flex items-center justify-between shadow-sm">
                     <div>
-                      <span className="text-[10px] text-ocean-300 font-bold uppercase tracking-wider block">Tickets por Cobrar</span>
+                      <span className="text-[10px] text-ocean-300 font-bold uppercase tracking-wider block">
+                        {filtroTicketEstado === 'PENDIENTE' ? 'Por Cobrar' : 'Tickets Registrados'}
+                      </span>
                       <span className="text-xl font-black">{ticketsCaja.length}</span>
                     </div>
                     <div className="text-right">
-                      <span className="text-[10px] text-ocean-300 font-bold uppercase tracking-wider block">Total por Cobrar</span>
+                      <span className="text-[10px] text-ocean-300 font-bold uppercase tracking-wider block">Importe Total</span>
                       <span className="text-base font-extrabold text-lime-400">
                         S/ {ticketsCaja.reduce((acc, t) => acc + Number(t.monto_total || 0), 0).toFixed(2)}
                       </span>
@@ -1408,7 +1490,7 @@ export default function MozosAdminView() {
                   </div>
                 </div>
 
-                {/* Listado de Tickets Pendientes */}
+                {/* Listado de Tickets */}
                 {(() => {
                   const filtrados = ticketsCaja.filter(t => {
                     const q = filtroTicketCaja.toLowerCase().trim();
@@ -1424,9 +1506,9 @@ export default function MozosAdminView() {
                     return (
                       <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center shadow-sm">
                         <Receipt className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-                        <h4 className="font-extrabold text-slate-800 text-base">No hay tickets pendientes de cobro</h4>
+                        <h4 className="font-extrabold text-slate-800 text-base">No hay tickets para este criterio</h4>
                         <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1">
-                          Cuando un cliente genere un pedido en efectivo o POS presencial, su ticket aparecerá aquí en tiempo real para ser verificado.
+                          Los tickets de comanda y consumos de clientes se actualizarán en tiempo real.
                         </p>
                       </div>
                     );
@@ -1437,19 +1519,33 @@ export default function MozosAdminView() {
                       {filtrados.map(ticket => (
                         <div
                           key={ticket.id_pedido}
-                          className="bg-white rounded-2xl border-2 border-amber-200 hover:border-ocean-400 p-5 shadow-sm transition flex flex-col justify-between"
+                          className="bg-white rounded-2xl border-2 border-slate-200 hover:border-ocean-400 p-5 shadow-sm transition flex flex-col justify-between"
                         >
                           <div>
-                            <div className="flex justify-between items-start mb-3">
-                              <span className="bg-amber-100 text-amber-900 border border-amber-300 font-mono font-black text-sm px-2.5 py-1 rounded-xl">
-                                {ticket.codigo_ticket || ticket.numero_ticket}
-                              </span>
-                              <span className="bg-ocean-100 text-ocean-900 font-extrabold text-xs px-2.5 py-1 rounded-full">
-                                {ticket.numero_mesa}
-                              </span>
+                            <div className="flex justify-between items-start mb-2">
+                              <div>
+                                <span className="bg-amber-100 text-amber-900 border border-amber-300 font-mono font-black text-xs px-2.5 py-1 rounded-xl block w-fit">
+                                  {ticket.codigo_ticket || ticket.numero_ticket}
+                                </span>
+                                <span className="text-[10px] text-slate-400 mt-1 block">
+                                  {new Date(ticket.creado_en).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                </span>
+                              </div>
+                              <div className="flex flex-col items-end gap-1">
+                                <span className="bg-ocean-100 text-ocean-900 font-extrabold text-xs px-2.5 py-1 rounded-full">
+                                  Mesa {ticket.numero_mesa}
+                                </span>
+                                <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${
+                                  ticket.estado === 'PENDIENTE_PAGO'
+                                    ? 'bg-rose-100 text-rose-800 border border-rose-200'
+                                    : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                }`}>
+                                  {ticket.estado === 'PENDIENTE_PAGO' ? 'Por Cobrar' : 'Pagado'}
+                                </span>
+                              </div>
                             </div>
 
-                            <div className="space-y-1.5 mb-4 border-t border-b border-slate-100 py-3">
+                            <div className="space-y-1.5 mb-4 border-t border-b border-slate-100 py-3 max-h-40 overflow-y-auto">
                               {(ticket.items || []).map((it, idx) => (
                                 <div key={idx} className="flex justify-between items-baseline text-xs">
                                   <span className="font-medium text-slate-700">
@@ -1471,20 +1567,32 @@ export default function MozosAdminView() {
                           </div>
 
                           <div>
-                            <div className="flex justify-between items-center mb-4 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-                              <span className="text-xs font-bold text-slate-600">Total a Cobrar:</span>
+                            <div className="flex justify-between items-center mb-3 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                              <span className="text-xs font-bold text-slate-600">Total:</span>
                               <span className="text-xl font-black text-slate-900">
                                 S/ {Number(ticket.monto_total || 0).toFixed(2)}
                               </span>
                             </div>
 
-                            <button
-                              onClick={() => confirmarCobroTicket(ticket)}
-                              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3 px-4 rounded-xl text-xs flex items-center justify-center gap-2 shadow-md transition cursor-pointer"
-                            >
-                              <CheckCircle2 className="w-4 h-4" />
-                              Confirmar Cobro en Caja y Enviar a Cocina
-                            </button>
+                            <div className="flex gap-2">
+                              <button
+                                onClick={() => setTicketImpresion(ticket)}
+                                className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
+                              >
+                                <Printer className="w-3.5 h-3.5 text-slate-600" />
+                                Imprimir Ticket
+                              </button>
+
+                              {ticket.estado === 'PENDIENTE_PAGO' && (
+                                <button
+                                  onClick={() => confirmarCobroTicket(ticket)}
+                                  className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  Cobrar
+                                </button>
+                              )}
+                            </div>
                           </div>
                         </div>
                       ))}
@@ -2326,50 +2434,83 @@ export default function MozosAdminView() {
               </button>
             </div>
 
-            <div className="bg-slate-50 rounded-xl p-3 text-center mb-4 border border-slate-200">
-              <span className="text-xs text-slate-500">Saldo Pendiente a Cobrar</span>
-              <p className="text-2xl font-black text-slate-900">S/ {modalCobroMesa.cuenta?.saldo_pendiente.toFixed(2)}</p>
-              <span className="text-[10px] text-slate-400 block mt-1">Cajero: {usuario?.nombres}</span>
-            </div>
+            {Number(modalCobroMesa.cuenta?.saldo_pendiente || 0) <= 0 ? (
+              <div className="bg-emerald-50 rounded-2xl p-4 text-center mb-4 border border-emerald-200">
+                <span className="text-xs font-black text-emerald-800 block">✅ Cuenta Totalmente Pagada</span>
+                <p className="text-2xl font-black text-emerald-700 my-1">S/ 0.00</p>
+                <p className="text-[11px] text-slate-600">
+                  El cliente ya saldó su consumo. Pulsa el botón inferior para liberar la mesa de inmediato.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="bg-slate-50 rounded-xl p-3 text-center mb-4 border border-slate-200">
+                  <span className="text-xs text-slate-500">Saldo Pendiente a Cobrar</span>
+                  <p className="text-2xl font-black text-slate-900">S/ {Number(modalCobroMesa.cuenta?.saldo_pendiente || 0).toFixed(2)}</p>
+                  <span className="text-[10px] text-slate-400 block mt-1">Cajero: {usuario?.nombres}</span>
+                </div>
 
-            <label className="text-xs font-bold text-slate-700 block mb-2">Método de Cobro:</label>
-            <div className="grid grid-cols-2 gap-2 mb-4">
-              {[
-                { id: 'EFECTIVO', label: '💵 Efectivo' },
-                { id: 'POS_FISICO', label: '📟 POS Tarjeta' },
-                { id: 'YAPE', label: '💜 Yape' },
-                { id: 'PLIN', label: '💙 Plin' }
-              ].map(m => (
-                <button
-                  key={m.id}
-                  onClick={() => setModalCobroMesa(prev => ({ ...prev, metodo: m.id }))}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold border ${
-                    modalCobroMesa.metodo === m.id ? 'border-ocean-600 bg-ocean-50 text-ocean-800' : 'border-slate-200 text-slate-600'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
+                <label className="text-xs font-bold text-slate-700 block mb-2">Método de Cobro:</label>
+                <div className="grid grid-cols-2 gap-2 mb-4">
+                  {[
+                    { id: 'EFECTIVO', label: '💵 Efectivo' },
+                    { id: 'POS_FISICO', label: '📟 POS Tarjeta' },
+                    { id: 'YAPE', label: '💜 Yape' },
+                    { id: 'PLIN', label: '💙 Plin' }
+                  ].map(m => (
+                    <button
+                      key={m.id}
+                      onClick={() => setModalCobroMesa(prev => ({ ...prev, metodo: m.id }))}
+                      className={`py-2 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                        modalCobroMesa.metodo === m.id ? 'border-ocean-600 bg-ocean-50 text-ocean-800' : 'border-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
 
-            <div className="mb-4">
-              <label className="text-xs font-bold text-slate-700 block mb-1">Propina recibida (S/)</label>
-              <input
-                type="number"
-                min="0"
-                value={modalCobroMesa.propina}
-                onChange={e => setModalCobroMesa(prev => ({ ...prev, propina: e.target.value }))}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:ring-1 focus:ring-ocean-500 focus:outline-none"
-              />
-            </div>
+                <div className="mb-4">
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Propina recibida (S/)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={modalCobroMesa.propina}
+                    onChange={e => setModalCobroMesa(prev => ({ ...prev, propina: e.target.value }))}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:ring-1 focus:ring-ocean-500 focus:outline-none"
+                  />
+                </div>
+              </>
+            )}
 
             <button
               onClick={ejecutarCobroAdmin}
               disabled={modalCobroMesa.procesando}
-              className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold py-3 rounded-xl text-xs shadow-md"
+              className={`w-full font-black py-3 rounded-xl text-xs shadow-md transition cursor-pointer ${
+                Number(modalCobroMesa.cuenta?.saldo_pendiente || 0) <= 0
+                  ? 'bg-[#84CC16] hover:bg-[#65a30d] text-[#0B192C]'
+                  : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+              }`}
             >
-              {modalCobroMesa.procesando ? 'Confirmando...' : `Confirmar y Liberar Mesa (S/ ${(modalCobroMesa.cuenta?.saldo_pendiente + Number(modalCobroMesa.propina || 0)).toFixed(2)})`}
+              {modalCobroMesa.procesando
+                ? 'Procesando...'
+                : Number(modalCobroMesa.cuenta?.saldo_pendiente || 0) <= 0
+                ? '🔓 Liberar Mesa (Cuenta Saldada S/ 0.00)'
+                : `Confirmar y Liberar Mesa (S/ ${(Number(modalCobroMesa.cuenta?.saldo_pendiente || 0) + Number(modalCobroMesa.propina || 0)).toFixed(2)})`}
             </button>
+
+            {Number(modalCobroMesa.cuenta?.saldo_pendiente || 0) > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  handleLiberarMesa(modalCobroMesa.mesa);
+                  setModalCobroMesa({ abierto: false, mesa: null, cuenta: null, metodo: 'EFECTIVO', propina: 0, procesando: false });
+                }}
+                className="w-full mt-2.5 text-center text-xs text-slate-500 hover:text-slate-800 font-semibold underline cursor-pointer"
+              >
+                Liberar mesa sin cobrar (cliente se retiró)
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -3199,6 +3340,117 @@ export default function MozosAdminView() {
                 }`}
               >
                 {modalConfirmacion.textoBoton}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* MODAL TICKET TÉRMICO IMPRIMIBLE PARA CAJA / CLIENTE           */}
+      {/* ============================================================== */}
+      {ticketImpresion && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl relative">
+            <div className="flex justify-between items-center mb-3 no-print">
+              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Comprobante de Caja</span>
+              <button
+                onClick={() => setTicketImpresion(null)}
+                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* SECCIÓN IMPRIMIBLE ESTILO TICKET DE TICKETERA (80mm) */}
+            <div id="seccion-impresion-ticket" className="bg-[#FFFDF9] border border-dashed border-slate-300 p-5 rounded-xl font-mono text-slate-800 text-xs shadow-inner">
+              <div className="text-center pb-3 border-b border-dashed border-slate-300">
+                <h2 className="font-black text-sm tracking-widest uppercase">SIN ESPINAS</h2>
+                <p className="text-[10px] text-slate-500">CEVICHERÍA TRADICIONAL & MARISCOS</p>
+                <p className="text-[10px] text-slate-500">RUC: 20609876541</p>
+                <p className="text-[10px] text-slate-500">Av. Costanera 104 - Arequipa</p>
+              </div>
+
+              <div className="py-2.5 border-b border-dashed border-slate-300 space-y-0.5 text-[11px]">
+                <div className="flex justify-between">
+                  <span>TICKET:</span>
+                  <span className="font-bold">{ticketImpresion.codigo_ticket || ticketImpresion.numero_ticket}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>MESA:</span>
+                  <span className="font-bold">Mesa {ticketImpresion.numero_mesa}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>FECHA:</span>
+                  <span>{new Date(ticketImpresion.creado_en).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' })}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>ESTADO:</span>
+                  <span className="font-bold uppercase text-emerald-700">
+                    {ticketImpresion.estado === 'PENDIENTE_PAGO' ? 'PENDIENTE' : 'PAGADO'}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span>MÉTODO:</span>
+                  <span className="font-bold">{ticketImpresion.metodo_pago || 'DIGITAL'}</span>
+                </div>
+              </div>
+
+              <div className="py-3 border-b border-dashed border-slate-300 space-y-2">
+                <div className="flex justify-between font-bold text-[10px] uppercase text-slate-500">
+                  <span>Cant. / Detalle</span>
+                  <span>Total</span>
+                </div>
+                {(ticketImpresion.items || []).map((it, idx) => (
+                  <div key={idx} className="flex justify-between text-xs leading-tight">
+                    <div className="pr-2">
+                      <span>{it.cantidad}x {it.plato_nombre}</span>
+                      {it.opciones && (
+                        <span className="text-[9px] text-slate-500 block leading-none mt-0.5">({it.opciones})</span>
+                      )}
+                    </div>
+                    <span className="font-bold whitespace-nowrap">S/ {Number(it.subtotal || 0).toFixed(2)}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="pt-3 space-y-1 text-xs">
+                <div className="flex justify-between text-slate-600">
+                  <span>Subtotal:</span>
+                  <span>S/ {(Number(ticketImpresion.monto_total || 0) / 1.18).toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>IGV (18% incluido):</span>
+                  <span>S/ {(Number(ticketImpresion.monto_total || 0) - (Number(ticketImpresion.monto_total || 0) / 1.18)).toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between font-black text-sm pt-1 border-t border-dashed border-slate-300">
+                  <span>TOTAL A PAGAR:</span>
+                  <span>S/ {Number(ticketImpresion.monto_total || 0).toFixed(2)}</span>
+                </div>
+              </div>
+
+              <div className="text-center pt-4 text-[10px] text-slate-500 border-t border-dashed border-slate-300 mt-3">
+                <p>¡Gracias por su visita!</p>
+                <p className="mt-0.5">El verdadero sabor marino sin espinas 🐟</p>
+              </div>
+            </div>
+
+            {/* BOTONES DE ACCIÓN */}
+            <div className="mt-4 flex gap-2 no-print">
+              <button
+                type="button"
+                onClick={() => setTicketImpresion(null)}
+                className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition cursor-pointer"
+              >
+                Cerrar
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="flex-1 py-2.5 bg-[#0E6B7E] hover:bg-[#0c5665] text-white font-black rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                Imprimir Ticket
               </button>
             </div>
           </div>

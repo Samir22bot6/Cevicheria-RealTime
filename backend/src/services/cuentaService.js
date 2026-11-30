@@ -159,11 +159,11 @@ export const CuentaService = {
         let sesionCerrada = false;
         let mesaLiberada = null;
 
-        // Solo cerrar sesión si se solicita explícitamente (ej: Mozo/Cajero libera la mesa)
-        if (cerrar_sesion && cuenta && Number(cuenta.saldo_pendiente) <= 0) {
+        // Liberar mesa automáticamente si el saldo pendiente ya quedó en 0 o si se solicitó cerrar sesión
+        if (cuenta && Number(cuenta.saldo_pendiente) <= 0) {
           await supabase
             .from('sesiones_mesa')
-            .update({ estado: 'CERRADA', cerrada_en: new Date().toISOString() })
+            .update({ estado: 'CERRADA', cerrada_en: new Date().toISOString(), estado_pago: 'PAGADO' })
             .eq('id_sesion', id_sesion);
 
           const { data: sesionData } = await supabase
@@ -227,11 +227,12 @@ export const CuentaService = {
     let sesionCerrada = false;
     let mesaLiberada = cuentaActual.numero_mesa;
 
-    if (cerrar_sesion && cuentaActual.saldo_pendiente <= 0) {
+    if (cuentaActual.saldo_pendiente <= 0 || cerrar_sesion) {
       const sesion = mockDb.sesiones_mesa.find(s => s.id_sesion === id_sesion);
       if (sesion) {
         sesion.estado = 'CERRADA';
         sesion.cerrada_en = new Date().toISOString();
+        sesion.estado_pago = 'PAGADO';
         const mesa = mockDb.mesas.find(m => m.id_mesa === sesion.id_mesa);
         if (mesa) {
           mesa.estado = 'LIBRE';

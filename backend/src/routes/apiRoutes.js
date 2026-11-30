@@ -47,6 +47,7 @@ router.post('/pagos/webhook', PagosController.webhook);
 
 // Gestión de Caja y Tickets Presenciales
 router.get('/caja/tickets-pendientes', CajaController.obtenerTicketsPendientes);
+router.get('/caja/tickets', CajaController.obtenerTicketsPendientes);
 router.post('/caja/confirmar-cobro', CajaController.confirmarCobro);
 
 // ==========================================
@@ -63,6 +64,7 @@ router.post('/cajero/cobrar-mesa', verificarAuth, requerirRol('ADMIN', 'CAJERO')
 // Acceso compartido a mesas y zonas para Mozo, Cajero y Admin
 router.get('/operaciones/mesas', verificarAuth, requerirRol('ADMIN', 'MOZO', 'CAJERO'), AdminController.listarMesas);
 router.get('/operaciones/zonas', verificarAuth, requerirRol('ADMIN', 'MOZO', 'CAJERO'), AdminController.listarZonas);
+router.post('/operaciones/mesas/:id/liberar', verificarAuth, requerirRol('ADMIN', 'MOZO', 'CAJERO'), AdminController.liberarMesa);
 router.get('/operaciones/mesas/:id_mesa/sesion-activa', verificarAuth, requerirRol('ADMIN', 'MOZO', 'CAJERO'), async (req, res) => {
   try {
     const { SesionService } = await import('../services/sesionService.js');
@@ -137,6 +139,7 @@ adminRouter.get('/mesas', AdminController.listarMesas);
 adminRouter.post('/mesas', AdminController.crearMesa);
 adminRouter.put('/mesas/:id', AdminController.actualizarMesa);
 adminRouter.post('/mesas/:id/regenerar-qr', AdminController.regenerarQrMesa);
+adminRouter.post('/mesas/:id/liberar', AdminController.liberarMesa);
 adminRouter.delete('/mesas/:id', AdminController.eliminarMesa);
 
 // Personal / Usuarios

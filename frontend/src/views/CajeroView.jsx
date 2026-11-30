@@ -16,7 +16,8 @@ import {
   X,
   AlertTriangle,
   QrCode,
-  Users
+  Users,
+  Printer
 } from 'lucide-react';
 
 export default function CajeroView() {
@@ -31,8 +32,35 @@ export default function CajeroView() {
     total_tickets: 0,
     por_metodo: { YAPE: 0, PLIN: 0, TARJETA: 0, EFECTIVO: 0 }
   });
-  const [ticketsPrepago, setTicketsPrepago] = useState([]);
+  const [tickets, setTickets] = useState([]);
+  const [filtroTickets, setFiltroTickets] = useState('TODOS');
+  const [busquedaTickets, setBusquedaTickets] = useState('');
+  const [ticketImpresion, setTicketImpresion] = useState(null);
   const [cargando, setCargando] = useState(true);
+
+  // Modal Confirmación Custom
+  const [modalConfirmacion, setModalConfirmacion] = useState({
+    abierto: false,
+    titulo: '',
+    mensaje: '',
+    tipo: 'advertencia',
+    textoBoton: 'Confirmar',
+    onConfirmar: null
+  });
+
+  const abrirConfirmacion = ({ titulo, mensaje, tipo = 'advertencia', textoBoton = 'Confirmar', onConfirmar }) => {
+    setModalConfirmacion({
+      abierto: true,
+      titulo,
+      mensaje,
+      tipo,
+      textoBoton,
+      onConfirmar: () => {
+        setModalConfirmacion(prev => ({ ...prev, abierto: false }));
+        if (onConfirmar) onConfirmar();
+      }
+    });
+  };
 
   // Modal de cobro de mesa
   const [modalCobro, setModalCobro] = useState({
@@ -44,18 +72,18 @@ export default function CajeroView() {
     procesando: false
   });
 
-  const cargarDatos = async () => {
+  const cargarDatos = async (filtro = filtroTickets) => {
     try {
       setCargando(true);
       const [resMesas, resMetricas, resTickets] = await Promise.all([
         api.cajeroListarMesas(),
         api.cajeroObtenerMetricas(),
-        api.cajaListarTicketsPendientes()
+        api.cajaListarTickets(filtro)
       ]);
 
       if (resMesas?.ok) setMesas(resMesas.data || []);
       if (resMetricas?.ok) setMetricas(resMetricas.data || metricas);
-      if (resTickets?.ok) setTicketsPrepago(resTickets.data || []);
+      if (resTickets?.ok) setTickets(resTickets.data || []);
     } catch (e) {
       console.error('Error cargando panel cajero:', e);
     } finally {
@@ -64,29 +92,33 @@ export default function CajeroView() {
   };
 
   useEffect(() => {
-    cargarDatos();
+    cargarDatos(filtroTickets);
 
     // Sincronización en tiempo real vía WebSockets
     socket.emit('unirse_mozos');
 
-    socket.on('pago_procesado', () => {
-      cargarDatos();
-    });
+    const handleActualizar = () => {
+      cargarDatos(filtroTickets);
+    };
 
-    socket.on('alerta_mesa', () => {
-      cargarDatos();
-    });
-
-    socket.on('nuevo_pedido_item', () => {
-      cargarDatos();
-    });
+    socket.on('pago_procesado', handleActualizar);
+    socket.on('alerta_mesa', handleActualizar);
+    socket.on('nuevo_pedido_item', handleActualizar);
+    socket.on('mesa_liberada', handleActualizar);
+    socket.on('mesa_actualizada', handleActualizar);
+    socket.on('nuevo_pedido_mozos', handleActualizar);
+    socket.on('pedido_pagado_confirmado', handleActualizar);
 
     return () => {
-      socket.off('pago_procesado');
-      socket.off('alerta_mesa');
-      socket.off('nuevo_pedido_item');
+      socket.off('pago_procesado', handleActualizar);
+      socket.off('alerta_mesa', handleActualizar);
+      socket.off('nuevo_pedido_item', handleActualizar);
+      socket.off('mesa_liberada', handleActualizar);
+      socket.off('mesa_actualizada', handleActualizar);
+      socket.off('nuevo_pedido_mozos', handleActualizar);
+      socket.off('pedido_pagado_confirmado', handleActualizar);
     };
-  }, []);
+  }, [filtroTickets]);
 
   // Abrir modal de cobro para una mesa
   const abrirCobroMesa = async (mesa) => {
@@ -113,9 +145,23 @@ export default function CajeroView() {
     setModalCobro(prev => ({ ...prev, procesando: true }));
 
     try {
+      const saldo = Number(modalCobro.cuenta.saldo_pendiente || 0);
+
+      // Si la cuenta ya está saldada (S/ 0.00), liberar directamente sin error
+      if (saldo <= 0) {
+        const idMesa = modalCobro.mesa?.id_mesa || modalCobro.mesa?.id_sesion;
+        const resLib = await api.liberarMesa(idMesa);
+        if (resLib.ok) {
+          showToast('success', '¡Mesa Liberada!', `Mesa ${modalCobro.mesa?.numero_mesa} liberada (saldo S/ 0.00).`);
+          setModalCobro({ abierto: false, mesa: null, cuenta: null, metodo: 'EFECTIVO', propina: 0, procesando: false });
+          cargarDatos();
+          return;
+        }
+      }
+
       const res = await api.cajeroCobrarMesa({
         id_sesion: modalCobro.cuenta.id_sesion,
-        monto: modalCobro.cuenta.saldo_pendiente,
+        monto: saldo,
         metodo_pago: modalCobro.metodo,
         propina: Number(modalCobro.propina) || 0
       });
@@ -132,6 +178,30 @@ export default function CajeroView() {
     } finally {
       setModalCobro(prev => ({ ...prev, procesando: false }));
     }
+  };
+
+  // Liberar mesa directamente (cuando el cliente se retiró o cuenta saldada)
+  const handleLiberarMesa = (mesa) => {
+    abrirConfirmacion({
+      titulo: `¿Liberar Mesa ${mesa.numero_mesa}?`,
+      mensaje: `¿Deseas marcar la mesa ${mesa.numero_mesa} como libre? Si tenía pedidos o una cuenta abierta, quedará cerrada y disponible para nuevos clientes.`,
+      tipo: 'advertencia',
+      textoBoton: 'Sí, liberar mesa',
+      onConfirmar: async () => {
+        try {
+          const idMesa = mesa.id_mesa || mesa.id_sesion;
+          const res = await api.liberarMesa(idMesa);
+          if (res.ok) {
+            showToast('success', 'Mesa liberada', `La mesa ${mesa.numero_mesa} ahora está libre.`);
+            cargarDatos();
+          } else {
+            showToast('error', 'Error al liberar', res.error || 'Ocurrió un error inesperado.');
+          }
+        } catch (e) {
+          showToast('error', 'Error', e.message || 'Error de conexión.');
+        }
+      }
+    });
   };
 
   // Confirmar cobro de ticket prepago en caja (para comensal que eligió Pagar en Caja)
@@ -152,6 +222,29 @@ export default function CajeroView() {
       showToast('error', 'Error', 'Fallo al procesar el ticket.');
     }
   };
+
+  // Filtrado de tickets por búsqueda y tab
+  const ticketsFiltrados = tickets.filter(tk => {
+    const q = busquedaTickets.trim().toLowerCase();
+    const coincideTexto = !q ||
+      (tk.codigo_ticket && tk.codigo_ticket.toLowerCase().includes(q)) ||
+      (tk.numero_ticket && tk.numero_ticket.toLowerCase().includes(q)) ||
+      (tk.numero_mesa && String(tk.numero_mesa).toLowerCase().includes(q));
+
+    if (!coincideTexto) return false;
+
+    if (filtroTickets === 'PENDIENTE') {
+      return tk.estado === 'PENDIENTE_PAGO';
+    }
+    if (filtroTickets === 'PAGADO') {
+      return tk.estado !== 'PENDIENTE_PAGO';
+    }
+    return true;
+  });
+
+  const totalPorCobrarTickets = tickets
+    .filter(t => t.estado === 'PENDIENTE_PAGO')
+    .reduce((acc, t) => acc + Number(t.monto_total || 0), 0);
 
   return (
     <div className="min-h-screen bg-[#F6F8F7] text-[#0B192C] flex flex-col pb-12">
@@ -194,7 +287,7 @@ export default function CajeroView() {
             )}
 
             <button
-              onClick={cargarDatos}
+              onClick={() => cargarDatos()}
               className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
               title="Refrescar datos"
             >
@@ -272,51 +365,171 @@ export default function CajeroView() {
           </div>
         </div>
 
-        {/* COLA DE TICKETS PENDIENTES DE COBRO EN CAJA (PREPAGO EN MOSTRADOR) */}
-        {ticketsPrepago.length > 0 && (
-          <div className="bg-amber-50 border-2 border-amber-400 rounded-3xl p-5 shadow-sm space-y-3">
-            <div className="flex items-center justify-between">
+        {/* VERIFICACIÓN Y GESTIÓN DE TICKETS DE PAGO */}
+        <div className="bg-white rounded-3xl p-5 border border-[#0E6B7E]/20 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div>
               <div className="flex items-center gap-2">
-                <Receipt className="w-5 h-5 text-amber-700 animate-pulse" />
-                <h3 className="font-black text-sm text-amber-950 uppercase tracking-wide">
-                  Tickets por cobrar en Caja ({ticketsPrepago.length})
-                </h3>
+                <Receipt className="w-5 h-5 text-[#0E6B7E]" />
+                <h2 className="text-lg font-black text-[#0B192C]">
+                  Caja / Verificación de Tickets de Pago
+                </h2>
               </div>
-              <span className="text-xs text-amber-800 font-semibold">
-                Comensales con pago en caja presencial
-              </span>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Revisa tickets pendientes de cobro y los ya pagados en tiempo real. Puedes verlos o imprimirlos en formato térmico.
+              </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-              {ticketsPrepago.map(tk => (
-                <div key={tk.id_pedido} className="bg-white p-4 rounded-2xl border border-amber-300 shadow-xs space-y-2">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="font-mono font-black text-[#0B192C] bg-amber-100 px-2 py-0.5 rounded-lg">
-                      {tk.codigo_ticket || tk.numero_ticket}
-                    </span>
-                    <span className="font-bold text-[#0E6B7E]">Mesa {tk.numero_mesa}</span>
-                  </div>
-
-                  <p className="text-xs text-slate-600 truncate">
-                    {tk.items?.map(it => `${it.cantidad}x ${it.plato_nombre || it.nombre}`).join(', ')}
-                  </p>
-
-                  <div className="flex justify-between items-center pt-1 border-t border-slate-100">
-                    <span className="text-base font-black text-slate-900">
-                      S/ {(Number(tk.monto_total || 0)).toFixed(2)}
-                    </span>
-                    <button
-                      onClick={() => confirmarTicketPrepago(tk.id_pedido, tk.codigo_ticket || tk.numero_ticket)}
-                      className="bg-[#84CC16] hover:bg-[#65a30d] text-[#0B192C] font-black text-xs px-3 py-1.5 rounded-xl transition shadow-xs cursor-pointer"
-                    >
-                      Cobrar y Enviar ✓
-                    </button>
-                  </div>
-                </div>
-              ))}
+            <div className="flex items-center gap-3 self-stretch sm:self-auto justify-between sm:justify-end">
+              <div className="bg-[#0B192C] text-white px-4 py-2 rounded-2xl text-right">
+                <span className="text-[9px] uppercase tracking-wider text-slate-400 block font-bold">
+                  POR COBRAR ({tickets.filter(t => t.estado === 'PENDIENTE_PAGO').length})
+                </span>
+                <span className="text-base font-black text-[#84CC16]">
+                  S/ {totalPorCobrarTickets.toFixed(2)}
+                </span>
+              </div>
+              <button
+                onClick={() => cargarDatos()}
+                className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
+                title="Actualizar tickets"
+              >
+                <RefreshCw className="w-4 h-4" />
+              </button>
             </div>
           </div>
-        )}
+
+          {/* Barra de Filtros y Búsqueda */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-slate-100">
+            {/* Píldoras de Filtro */}
+            <div className="flex gap-1.5 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
+              {[
+                { id: 'TODOS', label: `Todos (${tickets.length})` },
+                { id: 'PENDIENTE', label: `Por Cobrar (${tickets.filter(t => t.estado === 'PENDIENTE_PAGO').length})` },
+                { id: 'PAGADO', label: `Pagados (${tickets.filter(t => t.estado !== 'PENDIENTE_PAGO').length})` }
+              ].map(tab => (
+                <button
+                  key={tab.id}
+                  onClick={() => setFiltroTickets(tab.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+                    filtroTickets === tab.id
+                      ? 'bg-[#0E6B7E] text-white shadow-xs'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Input Búsqueda */}
+            <div className="relative w-full sm:w-72">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Buscar por código de ticket o mesa..."
+                value={busquedaTickets}
+                onChange={e => setBusquedaTickets(e.target.value)}
+                className="w-full bg-[#F6F8F7] border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs focus:ring-2 focus:ring-[#0E6B7E] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Grid de Tickets */}
+          {ticketsFiltrados.length === 0 ? (
+            <div className="py-12 text-center border-2 border-dashed border-slate-200 rounded-2xl space-y-2">
+              <Receipt className="w-10 h-10 text-slate-300 mx-auto" />
+              <p className="text-sm font-bold text-slate-600">
+                {filtroTickets === 'PENDIENTE'
+                  ? 'No hay tickets pendientes de cobro'
+                  : 'No se encontraron tickets con este criterio'}
+              </p>
+              <p className="text-xs text-slate-400">
+                Los tickets generados por comensales o mozos se sincronizan automáticamente en tiempo real.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+              {ticketsFiltrados.map(tk => {
+                const esPendiente = tk.estado === 'PENDIENTE_PAGO';
+                return (
+                  <div
+                    key={tk.id_pedido}
+                    className={`p-4 rounded-2xl border transition shadow-xs space-y-3 flex flex-col justify-between ${
+                      esPendiente
+                        ? 'bg-amber-50/70 border-amber-300'
+                        : 'bg-white border-slate-200 hover:border-[#0E6B7E]/40'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex justify-between items-start gap-2">
+                        <div>
+                          <span className="font-mono font-black text-xs text-[#0B192C] bg-white px-2 py-0.5 rounded-lg border border-slate-200 block w-fit">
+                            {tk.codigo_ticket || tk.numero_ticket}
+                          </span>
+                          <span className="text-[10px] text-slate-400 block mt-0.5">
+                            {new Date(tk.creado_en).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-xs text-[#0E6B7E] bg-[#E2F1F3] px-2 py-0.5 rounded-lg">
+                            Mesa {tk.numero_mesa}
+                          </span>
+                          <span className={`text-[10px] font-black px-2 py-0.5 rounded-md ${
+                            esPendiente
+                              ? 'bg-amber-200 text-amber-900'
+                              : 'bg-emerald-100 text-emerald-800'
+                          }`}>
+                            {esPendiente ? 'Por Cobrar' : 'Pagado'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="mt-2 text-xs text-slate-700 bg-white/80 p-2 rounded-xl border border-slate-100 max-h-24 overflow-y-auto space-y-1">
+                        {tk.items?.map((it, idx) => (
+                          <div key={idx} className="flex justify-between text-[11px] leading-tight">
+                            <span className="truncate pr-1">{it.cantidad}x {it.plato_nombre || it.nombre}</span>
+                            <span className="font-bold text-slate-900 whitespace-nowrap">
+                              S/ {Number(it.subtotal || 0).toFixed(2)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[10px] text-slate-400 block font-semibold leading-none">Total:</span>
+                        <span className="text-base font-black text-[#0B192C]">
+                          S/ {Number(tk.monto_total || 0).toFixed(2)}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => setTicketImpresion(tk)}
+                          className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
+                          title="Ver e Imprimir Ticket"
+                        >
+                          <Printer className="w-4 h-4" />
+                        </button>
+
+                        {esPendiente && (
+                          <button
+                            onClick={() => confirmarTicketPrepago(tk.id_pedido, tk.codigo_ticket || tk.numero_ticket)}
+                            className="bg-[#84CC16] hover:bg-[#65a30d] text-[#0B192C] font-black text-xs px-3 py-2 rounded-xl transition shadow-xs cursor-pointer"
+                          >
+                            Cobrar ✓
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
         {/* MESAS ACTIVAS CON CONSUMO PENDIENTE */}
         <div className="space-y-4">
@@ -324,7 +537,7 @@ export default function CajeroView() {
             <div>
               <h2 className="text-xl font-black text-[#0B192C]">Mesas en Salón con Consumo</h2>
               <p className="text-xs text-slate-500">
-                Selecciona una mesa para liquidar el saldo total y liberarla.
+                Selecciona una mesa para liquidar el saldo total o liberarla directamente cuando el cliente se retire.
               </p>
             </div>
           </div>
@@ -340,7 +553,8 @@ export default function CajeroView() {
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
               {mesas.map(m => {
-                const tieneSaldo = Number(m.saldo_pendiente) > 0;
+                const saldo = Number(m.saldo_pendiente || 0);
+                const tieneSaldo = saldo > 0;
                 return (
                   <div
                     key={m.id_sesion}
@@ -373,17 +587,33 @@ export default function CajeroView() {
                       </div>
                       <div className="flex justify-between text-sm font-black pt-1 border-t border-slate-200">
                         <span className="text-slate-800">Saldo Pendiente:</span>
-                        <span className="text-[#0E6B7E]">S/ {Number(m.saldo_pendiente || 0).toFixed(2)}</span>
+                        <span className={tieneSaldo ? 'text-[#0E6B7E]' : 'text-emerald-700'}>
+                          S/ {saldo.toFixed(2)}
+                        </span>
                       </div>
                     </div>
 
-                    <button
-                      onClick={() => abrirCobroMesa(m)}
-                      className="w-full bg-[#0E6B7E] hover:bg-[#0c5665] text-white font-bold py-2.5 rounded-xl text-xs transition shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
-                    >
-                      <Receipt className="w-4 h-4 text-[#84CC16]" />
-                      Cobrar y Liberar Mesa
-                    </button>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => abrirCobroMesa(m)}
+                        className={`flex-1 font-bold py-2.5 rounded-xl text-xs transition shadow-xs cursor-pointer flex items-center justify-center gap-1.5 ${
+                          tieneSaldo
+                            ? 'bg-[#0E6B7E] hover:bg-[#0c5665] text-white'
+                            : 'bg-[#84CC16] hover:bg-[#65a30d] text-[#0B192C] font-black'
+                        }`}
+                      >
+                        <Receipt className="w-4 h-4" />
+                        {tieneSaldo ? 'Cobrar' : 'Liberar (S/ 0.00)'}
+                      </button>
+
+                      <button
+                        onClick={() => handleLiberarMesa(m)}
+                        className="px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition cursor-pointer flex items-center justify-center"
+                        title="Liberar mesa directamente"
+                      >
+                        🔓
+                      </button>
+                    </div>
                   </div>
                 );
               })}
@@ -412,62 +642,91 @@ export default function CajeroView() {
             </div>
 
             <div className="p-5 space-y-4 overflow-y-auto flex-1">
-              {/* Método de cobro */}
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-2">Selecciona Método de Pago:</label>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    { id: 'EFECTIVO', label: '💵 Efectivo' },
-                    { id: 'YAPE', label: '💜 Yape' },
-                    { id: 'PLIN', label: '💙 Plin' },
-                    { id: 'POS_FISICO', label: '💳 Tarjeta / POS' }
-                  ].map(m => (
+              {Number(modalCobro.cuenta.saldo_pendiente || 0) <= 0 ? (
+                <div className="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-4 text-center space-y-2">
+                  <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-700 mx-auto flex items-center justify-center text-lg font-black">
+                    ✓
+                  </div>
+                  <h4 className="font-black text-[#0B192C] text-sm">¡Cuenta Totalmente Pagada!</h4>
+                  <p className="text-xs text-slate-600">
+                    El cliente ya liquidó su consumo. El saldo pendiente es <span className="font-black text-emerald-700">S/ 0.00</span>.
+                    Puedes liberar la mesa inmediatamente para los siguientes comensales.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {/* Método de cobro */}
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 block mb-2">Selecciona Método de Pago:</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        { id: 'EFECTIVO', label: '💵 Efectivo' },
+                        { id: 'YAPE', label: '💜 Yape' },
+                        { id: 'PLIN', label: '💙 Plin' },
+                        { id: 'POS_FISICO', label: '💳 Tarjeta / POS' }
+                      ].map(m => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => setModalCobro(prev => ({ ...prev, metodo: m.id }))}
+                          className={`p-3 rounded-2xl text-xs font-bold border transition text-left cursor-pointer ${
+                            modalCobro.metodo === m.id
+                              ? 'border-[#0E6B7E] bg-[#E2F1F3] text-[#0E6B7E] ring-2 ring-[#0E6B7E]/30 font-black'
+                              : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          {m.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Propina voluntaria */}
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 block mb-1">Propina recibida en soles (S/):</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      value={modalCobro.propina}
+                      onChange={e => setModalCobro(prev => ({ ...prev, propina: e.target.value }))}
+                      className="w-full bg-[#F6F8F7] border border-[#0E6B7E]/20 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-[#0E6B7E] focus:outline-none"
+                    />
+                  </div>
+
+                  {/* Resumen Total */}
+                  <div className="bg-[#F6F8F7] p-4 rounded-2xl border border-slate-200 space-y-1">
+                    <div className="flex justify-between text-xs text-slate-600">
+                      <span>Consumo comanda:</span>
+                      <span>S/ {Number(modalCobro.cuenta.saldo_pendiente || 0).toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between text-xs text-slate-600">
+                      <span>Propina:</span>
+                      <span>S/ {(Number(modalCobro.propina) || 0).toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between text-base font-black text-slate-900 pt-2 border-t border-slate-200">
+                      <span>Total Cobrado:</span>
+                      <span className="text-[#0E6B7E]">
+                        S/ {(Number(modalCobro.cuenta.saldo_pendiente || 0) + (Number(modalCobro.propina) || 0)).toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="text-center pt-1">
                     <button
-                      key={m.id}
                       type="button"
-                      onClick={() => setModalCobro(prev => ({ ...prev, metodo: m.id }))}
-                      className={`p-3 rounded-2xl text-xs font-bold border transition text-left cursor-pointer ${
-                        modalCobro.metodo === m.id
-                          ? 'border-[#0E6B7E] bg-[#E2F1F3] text-[#0E6B7E] ring-2 ring-[#0E6B7E]/30 font-black'
-                          : 'border-slate-200 text-slate-700 hover:bg-slate-50'
-                      }`}
+                      onClick={() => {
+                        const m = modalCobro.mesa;
+                        setModalCobro({ abierto: false, mesa: null, cuenta: null, metodo: 'EFECTIVO', propina: 0, procesando: false });
+                        handleLiberarMesa(m);
+                      }}
+                      className="text-xs text-slate-400 hover:text-red-600 underline font-semibold transition cursor-pointer"
                     >
-                      {m.label}
+                      Liberar mesa sin cobrar (cliente se retiró)
                     </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Propina voluntaria */}
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">Propina recibida en soles (S/):</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  value={modalCobro.propina}
-                  onChange={e => setModalCobro(prev => ({ ...prev, propina: e.target.value }))}
-                  className="w-full bg-[#F6F8F7] border border-[#0E6B7E]/20 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-[#0E6B7E] focus:outline-none"
-                />
-              </div>
-
-              {/* Resumen Total */}
-              <div className="bg-[#F6F8F7] p-4 rounded-2xl border border-slate-200 space-y-1">
-                <div className="flex justify-between text-xs text-slate-600">
-                  <span>Consumo comanda:</span>
-                  <span>S/ {Number(modalCobro.cuenta.saldo_pendiente || 0).toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-xs text-slate-600">
-                  <span>Propina:</span>
-                  <span>S/ {(Number(modalCobro.propina) || 0).toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-base font-black text-slate-900 pt-2 border-t border-slate-200">
-                  <span>Total Cobrado:</span>
-                  <span className="text-[#0E6B7E]">
-                    S/ {(Number(modalCobro.cuenta.saldo_pendiente || 0) + (Number(modalCobro.propina) || 0)).toFixed(2)}
-                  </span>
-                </div>
-              </div>
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="p-4 border-t border-slate-200 bg-[#F6F8F7] flex gap-2">
@@ -484,7 +743,147 @@ export default function CajeroView() {
                 onClick={ejecutarCobro}
                 className="flex-1 bg-[#84CC16] hover:bg-[#65a30d] text-[#0B192C] font-black py-2.5 rounded-xl text-xs shadow-md transition cursor-pointer"
               >
-                {modalCobro.procesando ? 'Confirmando...' : 'Confirmar y Liberar Mesa ✓'}
+                {modalCobro.procesando
+                  ? 'Confirmando...'
+                  : Number(modalCobro.cuenta.saldo_pendiente || 0) <= 0
+                    ? '🔓 Liberar Mesa (Cuenta Saldada S/ 0.00)'
+                    : 'Confirmar y Liberar Mesa ✓'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL IMPRESIÓN DE TICKET TÉRMICO */}
+      {ticketImpresion && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl border-2 border-[#0E6B7E]/20">
+            {/* Contenido Imprimible */}
+            <div id="seccion-impresion-ticket" className="font-mono text-slate-800 bg-[#FFFDF9] p-4 rounded-xl border border-slate-200 shadow-inner">
+              <div className="text-center pb-3 border-b border-dashed border-slate-300">
+                <span className="text-lg font-black tracking-wider block text-[#0B192C]">CEVICHERÍA SIN ESPINAS</span>
+                <span className="text-[10px] text-slate-500 block">RUC: 20601234567 • Muelle y Sabor S.A.C.</span>
+                <span className="text-[10px] text-slate-500 block">Av. Costanera 1045, Miraflores, Lima</span>
+                <span className="text-xs font-bold text-[#0E6B7E] mt-2 block">
+                  TICKET: {ticketImpresion.codigo_ticket || ticketImpresion.numero_ticket}
+                </span>
+              </div>
+
+              <div className="py-2 border-b border-dashed border-slate-300 text-[11px] space-y-1">
+                <div className="flex justify-between">
+                  <span>MESA:</span>
+                  <span className="font-bold">Mesa {ticketImpresion.numero_mesa}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>FECHA:</span>
+                  <span>{new Date(ticketImpresion.creado_en).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' })}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>ESTADO:</span>
+                  <span className="font-bold uppercase text-emerald-700">
+                    {ticketImpresion.estado === 'PENDIENTE_PAGO' ? 'PENDIENTE' : 'PAGADO'}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span>MÉTODO:</span>
+                  <span className="font-bold">{ticketImpresion.metodo_pago || 'EFECTIVO / DIGITAL'}</span>
+                </div>
+              </div>
+
+              <div className="py-3 border-b border-dashed border-slate-300 space-y-2">
+                <div className="flex justify-between font-bold text-[10px] uppercase text-slate-500">
+                  <span>Cant. / Detalle</span>
+                  <span>Total</span>
+                </div>
+                {(ticketImpresion.items || []).map((it, idx) => (
+                  <div key={idx} className="flex justify-between text-xs leading-tight">
+                    <div className="pr-2">
+                      <span>{it.cantidad}x {it.plato_nombre || it.nombre}</span>
+                      {it.opciones && (
+                        <span className="text-[9px] text-slate-500 block leading-none mt-0.5">({it.opciones})</span>
+                      )}
+                    </div>
+                    <span className="font-bold whitespace-nowrap">S/ {Number(it.subtotal || 0).toFixed(2)}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="pt-3 space-y-1 text-xs">
+                <div className="flex justify-between text-slate-600">
+                  <span>Subtotal:</span>
+                  <span>S/ {(Number(ticketImpresion.monto_total || 0) / 1.18).toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>IGV (18% incluido):</span>
+                  <span>S/ {(Number(ticketImpresion.monto_total || 0) - (Number(ticketImpresion.monto_total || 0) / 1.18)).toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between font-black text-sm pt-1 border-t border-dashed border-slate-300">
+                  <span>TOTAL A PAGAR:</span>
+                  <span>S/ {Number(ticketImpresion.monto_total || 0).toFixed(2)}</span>
+                </div>
+              </div>
+
+              <div className="text-center pt-4 text-[10px] text-slate-500 border-t border-dashed border-slate-300 mt-3">
+                <p>¡Gracias por su visita!</p>
+                <p className="mt-0.5">El verdadero sabor marino sin espinas 🐟</p>
+              </div>
+            </div>
+
+            {/* BOTONES DE ACCIÓN */}
+            <div className="mt-4 flex gap-2 no-print">
+              <button
+                type="button"
+                onClick={() => setTicketImpresion(null)}
+                className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition cursor-pointer"
+              >
+                Cerrar
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="flex-1 py-2.5 bg-[#0E6B7E] hover:bg-[#0c5665] text-white font-black rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                Imprimir Ticket
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE CONFIRMACIÓN CUSTOM */}
+      {modalConfirmacion.abierto && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl border-2 border-[#0E6B7E]/20 text-center space-y-4">
+            <div className={`w-12 h-12 rounded-full mx-auto flex items-center justify-center text-xl font-black ${
+              modalConfirmacion.tipo === 'peligro' ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-600'
+            }`}>
+              {modalConfirmacion.tipo === 'peligro' ? '⚠️' : 'ℹ️'}
+            </div>
+            <div>
+              <h3 className="text-base font-black text-[#0B192C]">
+                {modalConfirmacion.titulo}
+              </h3>
+              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                {modalConfirmacion.mensaje}
+              </p>
+            </div>
+            <div className="flex gap-2 pt-2">
+              <button
+                onClick={() => setModalConfirmacion(prev => ({ ...prev, abierto: false }))}
+                className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={modalConfirmacion.onConfirmar}
+                className={`flex-1 py-2.5 text-white font-black rounded-xl text-xs shadow-md transition cursor-pointer ${
+                  modalConfirmacion.tipo === 'peligro'
+                    ? 'bg-red-600 hover:bg-red-700'
+                    : 'bg-[#0E6B7E] hover:bg-[#0c5665]'
+                }`}
+              >
+                {modalConfirmacion.textoBoton}
               </button>
             </div>
           </div>

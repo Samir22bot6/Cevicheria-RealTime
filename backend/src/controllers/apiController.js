@@ -5,6 +5,7 @@ import { KdsService } from '../services/kdsService.js';
 import { CuentaService } from '../services/cuentaService.js';
 import { ResenaService } from '../services/resenaService.js';
 import { IaService } from '../services/iaService.js';
+import { AdminService } from '../services/adminService.js';
 
 export const SesionController = {
   async abrir(req, res) {
@@ -136,9 +137,26 @@ export const CuentaController = {
 
   async pagar(req, res) {
     try {
-      const { id_sesion, metodo_pago, monto, propina, referencia_pasarela, id_cajero } = req.body;
-      if (!id_sesion || !metodo_pago || !monto) {
-        return res.status(400).json({ error: 'id_sesion, metodo_pago y monto son requeridos' });
+      const { id_sesion, metodo_pago = 'EFECTIVO', monto, propina, referencia_pasarela, id_cajero } = req.body;
+      if (!id_sesion) {
+        return res.status(400).json({ error: 'id_sesion es requerido' });
+      }
+
+      // Si monto es 0 o no fue enviado, verificar si la cuenta ya tiene saldo 0 para liberar mesa
+      const cuentaActual = await CuentaService.obtenerCuentaSesion(id_sesion);
+      if (Number(cuentaActual.saldo_pendiente || 0) <= 0 && (!monto || Number(monto) === 0)) {
+        if (cuentaActual.id_mesa) {
+          await AdminService.liberarMesa(cuentaActual.id_mesa);
+        }
+        return res.status(200).json({
+          ok: true,
+          mensaje: 'Cuenta saldada y mesa liberada con éxito',
+          data: { sesion_cerrada: true, saldo_pendiente: 0 }
+        });
+      }
+
+      if (!metodo_pago || monto === undefined || monto === null) {
+        return res.status(400).json({ error: 'metodo_pago y monto son requeridos' });
       }
 
       // Si viene usuario autenticado en token, usarlo como id_cajero si no fue enviado
@@ -150,7 +168,8 @@ export const CuentaController = {
         monto,
         propina,
         referencia_pasarela,
-        id_cajero: cajeroFinal
+        id_cajero: cajeroFinal,
+        cerrar_sesion: true
       });
       return res.status(200).json({ ok: true, data: resultado });
     } catch (err) {

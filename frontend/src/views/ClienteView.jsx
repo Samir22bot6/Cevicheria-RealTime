@@ -87,6 +87,7 @@ export default function ClienteView() {
 
   // Pantalla completa "Ver Pedido en Vivo" (Estilo Poster Retro)
   const [vistaVerPedidoVivo, setVistaVerPedidoVivo] = useState(false);
+  const [mostrarTicketDigital, setMostrarTicketDigital] = useState(false);
 
   // Sincronizar persistencia del carrito borrador en localStorage
   useEffect(() => {
@@ -1162,44 +1163,7 @@ export default function ClienteView() {
               <span className="text-[9px] sm:text-[10px] font-bold text-[#0E6B7E] mt-0.5 leading-none">Mi Pedido</span>
             </button>
 
-            {/* 2. Botón Mozo */}
-            <div className="relative">
-              <button
-                onClick={() => setMostrarOpcionesMozo(v => !v)}
-                className="flex flex-col items-center group cursor-pointer focus:outline-none"
-                title="Llamar al mozo"
-              >
-                <div className="w-8 h-8 rounded-full bg-[#1E889B] text-white flex items-center justify-center shadow-xs group-hover:bg-[#167080] transition active:scale-95">
-                  <Bell className="w-4 h-4 fill-white" />
-                </div>
-                <span className="text-[9px] sm:text-[10px] font-medium text-slate-600 mt-0.5 leading-none">Mozo</span>
-              </button>
-
-              {/* Panel de motivos de llamado anclado al header */}
-              {mostrarOpcionesMozo && (
-                <div className="absolute right-0 top-11 w-56 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden z-50 animate-in fade-in slide-in-from-top-2">
-                  <div className="bg-[#0E6B7E] text-white px-3 py-2 flex items-center justify-between">
-                    <span className="text-xs font-bold">¿En qué te ayudamos?</span>
-                    <button onClick={() => setMostrarOpcionesMozo(false)} className="p-0.5 rounded-full hover:bg-black/10">
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  <div className="p-1.5 space-y-1">
-                    {MOTIVOS_MOZO.map(motivo => (
-                      <button
-                        key={motivo}
-                        onClick={() => llamarMozo(motivo)}
-                        className="w-full text-left text-xs font-medium text-slate-700 hover:bg-[#E2F1F3] hover:text-[#0E6B7E] px-2.5 py-2 rounded-xl transition cursor-pointer"
-                      >
-                        {motivo}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* 3. Botón Mi Cuenta / Pagar */}
+            {/* 2. Botón Mi Cuenta / Pagar */}
             <button
               onClick={() => {
                 if (carrito.length > 0) {
@@ -2867,6 +2831,184 @@ export default function ClienteView() {
                   Pedir la cuenta
                 </button>
               </div>
+
+              {/* Botón Ver Ticket de Compra Digital */}
+              <button
+                onClick={() => setMostrarTicketDigital(true)}
+                className="w-full mt-3 bg-white border border-[#0E6B7E]/30 text-[#0E6B7E] hover:bg-[#E2F1F3]/50 font-black py-2.5 px-4 rounded-2xl text-xs flex items-center justify-center gap-2 shadow-xs transition active:scale-98 cursor-pointer"
+              >
+                <Receipt className="w-4 h-4 text-[#0E6B7E]" />
+                Ver Mi Ticket de Compra Digital
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* BOTÓN FLOTANTE LLAMAR MOZO (FAB EN PARTE INFERIOR)            */}
+      {/* ============================================================== */}
+      <div className="fixed bottom-6 right-5 z-40 no-print">
+        <div className="relative">
+          {mostrarOpcionesMozo && (
+            <div className="absolute right-0 bottom-16 w-64 bg-white border-2 border-[#0E6B7E]/30 rounded-3xl shadow-2xl overflow-hidden z-50 animate-in fade-in slide-in-from-bottom-3">
+              <div className="bg-[#0E6B7E] text-white px-4 py-3 flex items-center justify-between">
+                <span className="text-xs font-black flex items-center gap-1.5 uppercase tracking-wide">
+                  <Bell className="w-4 h-4 fill-[#84CC16] text-[#84CC16]" /> ¿En qué te ayudamos?
+                </span>
+                <button
+                  onClick={() => setMostrarOpcionesMozo(false)}
+                  className="p-1 rounded-full hover:bg-black/20 text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-2 space-y-1 bg-[#F6F8F7]">
+                {MOTIVOS_MOZO.map(motivo => (
+                  <button
+                    key={motivo}
+                    onClick={() => {
+                      llamarMozo(motivo);
+                      setMostrarOpcionesMozo(false);
+                    }}
+                    className="w-full text-left text-xs font-bold text-slate-800 hover:bg-[#E2F1F3] hover:text-[#0E6B7E] px-3.5 py-2.5 rounded-xl transition cursor-pointer flex items-center justify-between"
+                  >
+                    <span>{motivo}</span>
+                    <span className="text-slate-400 font-bold">›</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <button
+            onClick={() => setMostrarOpcionesMozo(v => !v)}
+            className="bg-[#0E6B7E] hover:bg-[#094754] text-white px-4 py-3 rounded-full shadow-2xl flex items-center gap-2 border-2 border-white transition-all transform hover:scale-105 active:scale-95 cursor-pointer"
+            title="Llamar al mozo"
+          >
+            <Bell className="w-5 h-5 fill-[#84CC16] text-[#84CC16] animate-bounce" />
+            <span className="text-xs font-black tracking-wide uppercase">Mozo</span>
+          </button>
+        </div>
+      </div>
+
+      {/* ============================================================== */}
+      {/* MODAL TICKET DE COMPRA DIGITAL PARA EL CLIENTE                */}
+      {/* ============================================================== */}
+      {mostrarTicketDigital && (
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-[90] flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl relative max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center mb-3 no-print">
+              <span className="text-xs font-black text-[#0E6B7E] uppercase tracking-wider flex items-center gap-1.5">
+                <Receipt className="w-4 h-4" />
+                Tu Ticket de Compra
+              </span>
+              <button
+                onClick={() => setMostrarTicketDigital(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* SECCIÓN TICKET TÉRMICO CON DETALLE DE TODO EL CONSUMO */}
+            <div className="bg-[#FFFDF9] border border-dashed border-slate-300 p-4 rounded-xl font-mono text-slate-800 text-xs shadow-inner">
+              <div className="text-center pb-2.5 border-b border-dashed border-slate-300">
+                <h3 className="font-black text-sm tracking-wider uppercase">SIN ESPINAS</h3>
+                <p className="text-[10px] text-slate-500">CEVICHERÍA TRADICIONAL & MARISCOS</p>
+                <p className="text-[10px] text-slate-500">RUC: 20609876541</p>
+              </div>
+
+              <div className="py-2 border-b border-dashed border-slate-300 space-y-0.5 text-[11px]">
+                <div className="flex justify-between">
+                  <span>MESA:</span>
+                  <span className="font-bold">Mesa {sesion?.numero_mesa || 'M-??'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>FECHA:</span>
+                  <span>{new Date().toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' })}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>ESTADO:</span>
+                  <span className={`font-bold uppercase ${
+                    (cuenta?.saldo_pendiente || 0) <= 0 ? 'text-emerald-700' : 'text-amber-700'
+                  }`}>
+                    {(cuenta?.saldo_pendiente || 0) <= 0 ? 'PAGADO ✅' : 'PENDIENTE DE PAGO ⏳'}
+                  </span>
+                </div>
+              </div>
+
+              {/* LISTA COMPLETA DE PLATOS PEDIDOS */}
+              <div className="py-2.5 border-b border-dashed border-slate-300 space-y-2">
+                <div className="flex justify-between font-bold text-[10px] uppercase text-slate-500">
+                  <span>Cant. / Plato</span>
+                  <span>Importe</span>
+                </div>
+                {todosLosItemsPedido.length > 0 ? (
+                  todosLosItemsPedido.map((it, idx) => (
+                    <div key={idx} className="flex justify-between text-xs leading-tight">
+                      <div className="pr-2">
+                        <span>{it.cantidad}x {it.platos?.nombre || it.nombre_plato}</span>
+                        {it.opciones && (
+                          <span className="text-[9px] text-slate-500 block leading-none mt-0.5">({it.opciones})</span>
+                        )}
+                      </div>
+                      <span className="font-bold whitespace-nowrap">
+                        S/ {Number(it.precio_unitario ? it.precio_unitario * it.cantidad : (it.subtotal || 0)).toFixed(2)}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-center text-slate-400 text-[11px] py-2">
+                    Aún no tienes pedidos confirmados
+                  </p>
+                )}
+              </div>
+
+              {/* TOTALES */}
+              <div className="pt-2.5 space-y-1 text-xs">
+                <div className="flex justify-between text-slate-600">
+                  <span>Subtotal:</span>
+                  <span>S/ {((cuenta?.total_consumido || 0) / 1.18).toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>IGV (18% incluido):</span>
+                  <span>S/ {((cuenta?.total_consumido || 0) - ((cuenta?.total_consumido || 0) / 1.18)).toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between font-black text-sm pt-1 border-t border-dashed border-slate-300">
+                  <span>TOTAL CONSUMIDO:</span>
+                  <span className="text-[#0E6B7E]">S/ {(cuenta?.total_consumido || 0).toFixed(2)}</span>
+                </div>
+                {(cuenta?.saldo_pendiente || 0) > 0 && (
+                  <div className="flex justify-between font-bold text-xs text-rose-600">
+                    <span>Saldo pendiente:</span>
+                    <span>S/ {cuenta.saldo_pendiente.toFixed(2)}</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="text-center pt-3 text-[10px] text-slate-500 border-t border-dashed border-slate-300 mt-2.5">
+                <p>¡Gracias por tu preferencia!</p>
+                <p className="mt-0.5">Puedes seguir ordenando más platos en tu mesa 🐟</p>
+              </div>
+            </div>
+
+            {/* BOTONES */}
+            <div className="mt-4 flex gap-2 no-print">
+              <button
+                type="button"
+                onClick={() => setMostrarTicketDigital(false)}
+                className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition cursor-pointer"
+              >
+                Volver a la carta
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="flex-1 py-2.5 bg-[#0E6B7E] hover:bg-[#0c5665] text-white font-black rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                Imprimir Ticket
+              </button>
             </div>
           </div>
         </div>

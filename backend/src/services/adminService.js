@@ -729,6 +729,65 @@ export const AdminService = {
     return { eliminada: true, id_mesa: id };
   },
 
+  async liberarMesa(id_mesa) {
+    const id = Number(id_mesa);
+    if (!id) throw new Error('ID de mesa inválido');
+
+    if (supabase) {
+      try {
+        const { data: sesionesAbiertas } = await supabase
+          .from('sesiones_mesa')
+          .select('id_sesion')
+          .eq('id_mesa', id)
+          .eq('estado', 'ABIERTA');
+
+        if (sesionesAbiertas && sesionesAbiertas.length > 0) {
+          for (const s of sesionesAbiertas) {
+            await supabase
+              .from('sesiones_mesa')
+              .update({
+                estado: 'CERRADA',
+                cerrada_en: new Date().toISOString(),
+                estado_pago: 'PAGADO'
+              })
+              .eq('id_sesion', s.id_sesion);
+          }
+        }
+
+        await supabase
+          .from('mesas')
+          .update({ estado: 'LIBRE' })
+          .eq('id_mesa', id);
+      } catch (e) {
+        console.warn('Fallo Supabase en liberarMesa:', e.message);
+      }
+    }
+
+    const mesa = (mockDb.mesas || []).find(m => m.id_mesa === id);
+    if (mesa) {
+      mesa.estado = 'LIBRE';
+    }
+
+    const sesiones = (mockDb.sesiones_mesa || []).filter(s => s.id_mesa === id && s.estado === 'ABIERTA');
+    for (const s of sesiones) {
+      s.estado = 'CERRADA';
+      s.cerrada_en = new Date().toISOString();
+      s.estado_pago = 'PAGADO';
+    }
+
+    const io = getIO();
+    if (io) {
+      io.to('mozos').emit('mesa_liberada', { id_mesa: id });
+      io.to('admin').emit('mesa_liberada', { id_mesa: id });
+      io.to('mesas').emit('mesa_actualizada', { id_mesa: id, estado: 'LIBRE' });
+      for (const s of sesiones) {
+        io.to(`mesa_${s.id_sesion}`).emit('mesa_liberada', { id_mesa: id, id_sesion: s.id_sesion });
+      }
+    }
+
+    return { ok: true, id_mesa: id, estado: 'LIBRE', mensaje: 'Mesa liberada correctamente' };
+  },
+
   // ==========================================
   // 5. GESTIÓN DE PERSONAL / USUARIOS (usuarios)
   // ==========================================

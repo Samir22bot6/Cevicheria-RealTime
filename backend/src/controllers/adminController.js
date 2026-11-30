@@ -185,6 +185,15 @@ export const AdminController = {
     }
   },
 
+  async liberarMesa(req, res) {
+    try {
+      const data = await AdminService.liberarMesa(req.params.id);
+      res.json({ ok: true, data });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: err.message });
+    }
+  },
+
   async obtenerOpcionesYEstaciones(req, res) {
     try {
       const [grupos, estaciones] = await Promise.all([

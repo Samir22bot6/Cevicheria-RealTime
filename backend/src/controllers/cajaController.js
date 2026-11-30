@@ -4,14 +4,16 @@ import { PedidoService } from '../services/pedidoService.js';
 
 export const CajaController = {
   /**
-   * GET /api/v1/caja/tickets-pendientes
-   * Lista todos los pedidos en estado PENDIENTE_PAGO para cobro en caja
+   * GET /api/v1/caja/tickets-pendientes y /api/v1/caja/tickets
+   * Lista tickets de pedidos (TODOS, PENDIENTES o PAGADOS) para caja y comprobantes
    */
   async obtenerTicketsPendientes(req, res) {
     try {
+      const filtro = (req.query.filtro || req.query.estado || 'TODOS').toUpperCase();
+
       if (supabase) {
         try {
-          const { data: pedidos, error } = await supabase
+          let query = supabase
             .from('pedidos')
             .select(`
               id_pedido,
@@ -21,8 +23,10 @@ export const CajaController = {
               notas_generales,
               creado_en,
               id_sesion,
+              metodo_preferido,
               sesiones_mesa (
                 id_mesa,
+                metodo_pago,
                 mesas (
                   numero_mesa
                 )
@@ -43,8 +47,15 @@ export const CajaController = {
                 )
               )
             `)
-            .eq('estado', 'PENDIENTE_PAGO')
             .order('creado_en', { ascending: false });
+
+          if (filtro === 'PENDIENTE' || filtro === 'PENDIENTE_PAGO') {
+            query = query.eq('estado', 'PENDIENTE_PAGO');
+          } else if (filtro === 'PAGADO' || filtro === 'PAGADOS') {
+            query = query.neq('estado', 'PENDIENTE_PAGO');
+          }
+
+          const { data: pedidos, error } = await query;
 
           if (!error && pedidos) {
             const formateados = pedidos.map(p => {
@@ -64,6 +75,7 @@ export const CajaController = {
                   id_detalle: d.id_detalle,
                   plato_nombre: d.platos?.nombre || 'Plato',
                   cantidad: d.cantidad,
+                  precio_unitario: precioUnitario,
                   observaciones: d.observaciones_item,
                   opciones: opciones.join(', '),
                   subtotal
@@ -76,6 +88,8 @@ export const CajaController = {
                 codigo_ticket: p.numero_ticket,
                 numero_mesa: p.sesiones_mesa?.mesas?.numero_mesa || 'M-??',
                 id_sesion: p.id_sesion,
+                estado: p.estado,
+                metodo_pago: p.metodo_preferido || p.sesiones_mesa?.metodo_pago || 'DIGITAL',
                 creado_en: p.creado_en,
                 notas_generales: p.notas_generales,
                 monto_total: Number(montoTotal.toFixed(2)),
@@ -91,8 +105,14 @@ export const CajaController = {
       }
 
       // Mock Store Fallback
-      const pedidosMock = mockDb.pedidos
-        .filter(p => p.estado === 'PENDIENTE_PAGO')
+      let pedidosMockFiltrados = [...mockDb.pedidos];
+      if (filtro === 'PENDIENTE' || filtro === 'PENDIENTE_PAGO') {
+        pedidosMockFiltrados = pedidosMockFiltrados.filter(p => p.estado === 'PENDIENTE_PAGO');
+      } else if (filtro === 'PAGADO' || filtro === 'PAGADOS') {
+        pedidosMockFiltrados = pedidosMockFiltrados.filter(p => p.estado !== 'PENDIENTE_PAGO');
+      }
+
+      const pedidosMock = pedidosMockFiltrados
         .sort((a, b) => new Date(b.creado_en) - new Date(a.creado_en))
         .map(p => {
           const sesion = mockDb.sesiones_mesa.find(s => s.id_sesion === p.id_sesion);
@@ -119,6 +139,7 @@ export const CajaController = {
               id_detalle: d.id_detalle,
               plato_nombre: plato ? plato.nombre : 'Plato Marino',
               cantidad: d.cantidad,
+              precio_unitario: precioUnit,
               observaciones: d.observaciones_item,
               opciones: opNombres.join(', '),
               subtotal: sub
@@ -131,6 +152,8 @@ export const CajaController = {
             codigo_ticket: p.numero_ticket,
             numero_mesa: mesa ? mesa.numero_mesa : 'M-03',
             id_sesion: p.id_sesion,
+            estado: p.estado,
+            metodo_pago: p.metodo_preferido || sesion?.metodo_pago || 'DIGITAL',
             creado_en: p.creado_en,
             notas_generales: p.notas_generales,
             monto_total: Number(montoTotal.toFixed(2)),
@@ -139,6 +162,10 @@ export const CajaController = {
         });
 
       return res.json({ ok: true, data: pedidosMock });
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err.message });
+    }
+  },
     } catch (err) {
       return res.status(500).json({ ok: false, error: err.message });
     }
