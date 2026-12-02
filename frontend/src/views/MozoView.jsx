@@ -1,8 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, socket } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast, ToastContainer } from '../components/Toast';
+import {
+  reproducirCampanaRestaurante,
+  desbloquearAudio,
+  formatearTiempoTranscurrido
+} from '../utils/sound';
 import {
   Bell,
   Utensils,
@@ -18,7 +23,9 @@ import {
   Check,
   X,
   AlertTriangle,
-  Receipt
+  Receipt,
+  Volume2,
+  VolumeX
 } from 'lucide-react';
 
 export default function MozoView() {
@@ -30,6 +37,13 @@ export default function MozoView() {
   const [zonas, setZonas] = useState([]);
   const [llamados, setLlamados] = useState([]);
   const [cargando, setCargando] = useState(true);
+  const [sonidoActivo, setSonidoActivo] = useState(true);
+  const [ahoraMs, setAhoraMs] = useState(Date.now());
+  const sonidoActivoRef = useRef(true);
+
+  useEffect(() => {
+    sonidoActivoRef.current = sonidoActivo;
+  }, [sonidoActivo]);
 
   // Modal detalle de mesa seleccionada
   const [mesaSeleccionada, setMesaSeleccionada] = useState(null);
@@ -37,9 +51,9 @@ export default function MozoView() {
   const [cargandoMesa, setCargandoMesa] = useState(false);
 
   // Cargar datos operativos de salón y llamados
-  const cargarDatos = async () => {
+  const cargarDatos = async (silencioso = false) => {
     try {
-      setCargando(true);
+      if (!silencioso) setCargando(true);
       const [resMesas, resZonas, resLlamados] = await Promise.all([
         api.operacionesListarMesas(),
         api.operacionesListarZonas(),
@@ -52,7 +66,7 @@ export default function MozoView() {
     } catch (e) {
       console.error('Error cargando panel mozo:', e);
     } finally {
-      setCargando(false);
+      if (!silencioso) setCargando(false);
     }
   };
 
@@ -62,45 +76,24 @@ export default function MozoView() {
     // Sincronización en tiempo real vía WebSockets
     socket.emit('unirse_mozos');
 
-    // Alerta sonora para llamados de mozo
-    const reproducirCampana = () => {
-      try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-        if (ctx.state === 'suspended') ctx.resume();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(784, ctx.currentTime);
-        osc.frequency.setValueAtTime(1046, ctx.currentTime + 0.15);
-        gain.gain.setValueAtTime(0.4, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
-        osc.start(ctx.currentTime);
-        osc.stop(ctx.currentTime + 0.6);
-      } catch (err) {
-        // audio fallback
-      }
-    };
-
     socket.on('alerta_mesa', (data) => {
-      reproducirCampana();
+      if (sonidoActivoRef.current) reproducirCampanaRestaurante('alerta');
       showToast('info', '🔔 Llamado en Mesa', data?.mensaje || 'Una mesa solicita tu atención');
-      cargarDatos();
+      cargarDatos(true);
     });
 
     socket.on('llamar_mozo', (data) => {
-      reproducirCampana();
+      if (sonidoActivoRef.current) reproducirCampanaRestaurante('alerta');
       showToast('info', '🔔 Llamado en Mesa', data?.mensaje || 'Una mesa solicita tu atención');
-      cargarDatos();
+      cargarDatos(true);
     });
 
     socket.on('alerta_mozo_recibida', (data) => {
-      reproducirCampana();
-      showToast('info', '🔔 Llamado en Mesa', `Mesa ${data?.numero_mesa}: ${data?.motivo}`);
-      setLlamados(prev => [data, ...prev.filter(l => l.id_llamado !== data.id_llamado)]);
+      if (data?.estado === 'PENDIENTE' || !data?.estado) {
+        if (sonidoActivoRef.current) reproducirCampanaRestaurante('alerta');
+        showToast('info', `🔔 Mesa ${data?.numero_mesa}`, data?.motivo || 'Solicita atención');
+        setLlamados(prev => [data, ...prev.filter(l => l.id_llamado !== data.id_llamado)]);
+      }
     });
 
     socket.on('llamado_mozo_atendido', (data) => {
@@ -109,17 +102,27 @@ export default function MozoView() {
 
     socket.on('estado_plato_actualizado', (data) => {
       if (data?.estado_estacion === 'LISTO') {
-        reproducirCampana();
+        if (sonidoActivoRef.current) reproducirCampanaRestaurante('listo');
         showToast('success', '🍽️ ¡Plato Listo en Cocina!', `Mesa ${data.numero_mesa || '??'}: ${data.plato} listo para servir`);
       }
-      cargarDatos();
+      cargarDatos(true);
     });
 
     socket.on('mesa_liberada', () => {
-      cargarDatos();
+      cargarDatos(true);
     });
 
+    // Ticker de tiempo en vivo para contadores "Hace 20s" y respaldo cada 5s
+    const timerReloj = setInterval(() => setAhoraMs(Date.now()), 1000);
+    const timerPolling = setInterval(() => {
+      api.mozoListarLlamados().then(r => {
+        if (r?.ok) setLlamados(r.data || []);
+      }).catch(() => {});
+    }, 5000);
+
     return () => {
+      clearInterval(timerReloj);
+      clearInterval(timerPolling);
       socket.off('alerta_mesa');
       socket.off('llamar_mozo');
       socket.off('alerta_mozo_recibida');
@@ -220,8 +223,32 @@ export default function MozoView() {
               </Link>
             )}
 
+            {/* Indicador Sonido Activo + Botón de prueba */}
             <button
-              onClick={cargarDatos}
+              onClick={() => {
+                desbloquearAudio();
+                if (!sonidoActivo) {
+                  setSonidoActivo(true);
+                  reproducirCampanaRestaurante('alerta');
+                  showToast('success', '🔔 Sonido activo', 'Timbre de alertas activado y probado');
+                } else {
+                  reproducirCampanaRestaurante('alerta');
+                  showToast('info', '🔔 Prueba de timbre', 'El audio de alertas está activo');
+                }
+              }}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border ${
+                sonidoActivo
+                  ? 'bg-white/15 hover:bg-white/25 text-white border-[#84CC16]/50'
+                  : 'bg-black/25 text-white/60 border-white/10'
+              }`}
+              title="Probar timbre de alertas"
+            >
+              {sonidoActivo ? <Volume2 className="w-4 h-4 text-[#84CC16]" /> : <VolumeX className="w-4 h-4" />}
+              <span className="hidden md:inline">🔔 Sonido activo</span>
+            </button>
+
+            <button
+              onClick={() => cargarDatos()}
               className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
               title="Refrescar datos"
             >
@@ -252,40 +279,63 @@ export default function MozoView() {
 
       {/* CONTENIDO PRINCIPAL */}
       <main className="max-w-6xl mx-auto px-4 pt-5 w-full flex-1">
-        {/* BARRA DE ALERTAS DE LLAMADOS DE MOZO EN TIEMPO REAL */}
+        {/* BANDEJA VISUAL DE LLAMADOS DE MESA EN VIVO */}
         {llamados.length > 0 && (
-          <div className="mb-6 space-y-2">
-            <div className="flex items-center gap-2 text-xs font-black text-amber-900 uppercase tracking-wider">
-              <Bell className="w-4 h-4 text-amber-600 animate-bounce" />
-              <span>LLAMADOS PENDIENTES DE ATENCIÓN ({llamados.length})</span>
+          <section className="mb-6 rounded-3xl overflow-hidden border-2 border-[#84CC16] shadow-lg bg-white">
+            <div className="bg-[#0E6B7E] text-white px-4 py-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Bell className="w-5 h-5 text-[#84CC16] fill-[#84CC16] animate-bounce" />
+                <h2 className="titulo-retro text-sm sm:text-base tracking-wide text-white">
+                  LLAMADOS DE MESA EN VIVO ({llamados.length})
+                </h2>
+              </div>
+              <span className="text-[11px] font-bold bg-[#84CC16] text-[#0B192C] px-2.5 py-0.5 rounded-full">
+                Atención inmediata
+              </span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+            <div className="borde-ajedrez h-2 w-full" />
+
+            <div className="p-4 bg-[#F6F8F7] grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {llamados.map(ll => (
                 <div
                   key={ll.id_llamado}
-                  className="bg-amber-50 border-2 border-amber-400 rounded-2xl p-3.5 shadow-md flex items-center justify-between gap-3 animate-in fade-in"
+                  className="bg-white rounded-2xl p-4 border-2 border-amber-400 ring-2 ring-[#84CC16]/40 shadow-sm flex flex-col justify-between gap-3 animate-pulse-slow"
                 >
-                  <div className="min-w-0">
-                    <span className="bg-amber-500 text-white text-[11px] font-black px-2 py-0.5 rounded-md">
-                      Mesa {ll.numero_mesa}
-                    </span>
-                    <p className="text-xs font-bold text-slate-800 mt-1 truncate">
-                      {ll.motivo || 'Solicita atención'}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="bg-[#0B192C] text-white text-xs font-black px-2.5 py-1 rounded-xl">
+                        Mesa {ll.numero_mesa}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-black text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-full">
+                        <Clock className="w-3 h-3" />
+                        {formatearTiempoTranscurrido(ll.creado_en, ahoraMs)}
+                      </span>
+                    </div>
+
+                    <p className="text-sm font-black text-[#0B192C] leading-snug">
+                      {ll.motivo || 'Solicita atención en mesa'}
                     </p>
-                    <span className="text-[10px] text-slate-400">
-                      {new Date(ll.creado_en).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </span>
+
+                    {ll.platos_resumen && (
+                      <div className="bg-[#F6F8F7] border border-[#0E6B7E]/15 rounded-xl px-2.5 py-1.5 text-[11px] text-slate-600">
+                        <span className="font-bold text-[#0E6B7E] block text-[10px] uppercase">
+                          Pedido activo en mesa:
+                        </span>
+                        <span className="truncate block">{ll.platos_resumen}</span>
+                      </div>
+                    )}
                   </div>
+
                   <button
                     onClick={() => atenderLlamadoMozo(ll.id_llamado)}
-                    className="bg-[#0E6B7E] hover:bg-[#0c5665] text-white font-bold text-xs px-3 py-2 rounded-xl transition shadow-xs flex-shrink-0 cursor-pointer"
+                    className="w-full bg-[#84CC16] hover:bg-[#65a30d] text-[#0B192C] font-black text-xs py-2.5 px-3 rounded-xl transition shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
                   >
-                    Atender ✓
+                    ✓ Ya se llevó lo solicitado
                   </button>
                 </div>
               ))}
             </div>
-          </div>
+          </section>
         )}
 
         {/* MAPA DE MESAS POR ZONA */}

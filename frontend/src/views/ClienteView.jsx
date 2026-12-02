@@ -57,15 +57,17 @@ export default function ClienteView() {
   const [pestana, setPestana] = useState('carta');
   const [tiempoRestante, setTiempoRestante] = useState(null); // segundos restantes de sesión
 
-  // Llamar mozo — botón flotante con opciones
+  // Llamar mozo — modal retro marino con selección rápida
   const [mostrarOpcionesMozo, setMostrarOpcionesMozo] = useState(false);
+  const [motivoPersonalizado, setMotivoPersonalizado] = useState('');
+  const [enviandoMozo, setEnviandoMozo] = useState(false);
   const MOTIVOS_MOZO = [
-    '🌶️ Más ají / limón / cancha',
-    '🧻 Servilletas / Cubiertos',
-    '👨‍🍳 Asistencia de mozo',
-    '💳 Pedir la cuenta en efectivo',
+    '🍴 Cubiertos / Servilletas',
+    '🍋 Más limón / Ají',
+    '🧊 Vasos / Hielo',
+    '🧾 Pedir la cuenta',
+    '🙋 Consulta al mozo',
   ];
-  // (estado ya declarado arriba)
 
   // Carta y filtros
   const [carta, setCarta] = useState([]);
@@ -432,6 +434,14 @@ export default function ClienteView() {
       }, 1000);
     });
 
+    socket.on('llamado_mozo_atendido', (data) => {
+      showToast(
+        'success',
+        '✅ ¡Listo! Tu solicitud fue atendida',
+        data?.motivo ? `Completado: ${data.motivo}` : 'El mozo ya llevó lo solicitado a tu mesa'
+      );
+    });
+
     // Respaldo ligero cada 5 segundos por si se corta el socket o hay latencia de red
     const intervaloPolling = setInterval(() => {
       refrescarCuentaConNotificacion(true);
@@ -445,6 +455,7 @@ export default function ClienteView() {
       socket.off('pago_procesado');
       socket.off('pedido_pagado_confirmado');
       socket.off('pago_confirmado');
+      socket.off('llamado_mozo_atendido');
     };
   }, [sesion?.id_sesion]);
 
@@ -910,27 +921,46 @@ export default function ClienteView() {
   };
 
   const llamarMozo = async (motivo) => {
-    const motivoFinal = motivo || '👨‍🍳 Asistencia de mozo';
-    socket.emit('llamar_mozo', {
-      tipo: 'LLAMAR_MOZO',
-      numero_mesa: sesion?.numero_mesa,
-      id_sesion: sesion?.id_sesion,
-      motivo: motivoFinal,
-      mensaje: `Mesa ${sesion?.numero_mesa}: ${motivoFinal}`
-    });
-    // También emitir backward-compat
-    socket.emit('solicitar_atencion', {
-      tipo: 'LLAMAR_MOZO',
-      numero_mesa: sesion?.numero_mesa,
-      id_sesion: sesion?.id_sesion,
-      mensaje: `Mesa ${sesion?.numero_mesa}: ${motivoFinal}`
-    });
-    // Llamada REST de respaldo
-    if (sesion?.id_sesion) {
-      api.llamarMozo(sesion.id_sesion, sesion.numero_mesa, motivoFinal).catch(() => {});
+    const motivoFinal = (motivo || '').trim() || '🙋 Consulta al mozo';
+    if (enviandoMozo) return;
+    setEnviandoMozo(true);
+
+    try {
+      // Registrar en la tabla llamados_mozo (Supabase/Backend) -> emite alerta_mozo_recibida a /mozo y /admin
+      const res = await api.mozoRegistrarLlamado({
+        id_mesa: sesion?.id_mesa || null,
+        id_sesion: sesion?.id_sesion || null,
+        motivo: motivoFinal
+      });
+
+      if (!res?.ok) {
+        // Respaldo vía socket directo si fallara el endpoint
+        socket.emit('llamar_mozo', {
+          tipo: 'LLAMAR_MOZO',
+          numero_mesa: sesion?.numero_mesa,
+          id_sesion: sesion?.id_sesion,
+          motivo: motivoFinal,
+          mensaje: `Mesa ${sesion?.numero_mesa}: ${motivoFinal}`
+        });
+      }
+
+      setMotivoPersonalizado('');
+      setMostrarOpcionesMozo(false);
+      showToast('success', '🔔 Llamado enviado, el mozo va en camino', motivoFinal);
+    } catch (e) {
+      socket.emit('llamar_mozo', {
+        tipo: 'LLAMAR_MOZO',
+        numero_mesa: sesion?.numero_mesa,
+        id_sesion: sesion?.id_sesion,
+        motivo: motivoFinal,
+        mensaje: `Mesa ${sesion?.numero_mesa}: ${motivoFinal}`
+      });
+      setMotivoPersonalizado('');
+      setMostrarOpcionesMozo(false);
+      showToast('success', '🔔 Llamado enviado, el mozo va en camino', motivoFinal);
+    } finally {
+      setEnviandoMozo(false);
     }
-    setMostrarOpcionesMozo(false);
-    showToast('success', '🔔 Mozo notificado', `Un mozo se acercará en breve a tu mesa`);
   };
 
   if (cargando) {
@@ -2846,50 +2876,103 @@ export default function ClienteView() {
       )}
 
       {/* ============================================================== */}
-      {/* BOTÓN FLOTANTE LLAMAR MOZO (FAB EN PARTE INFERIOR)            */}
+      {/* BOTÓN FLOTANTE LLAMAR MOZO + MODAL RETRO MARINO                */}
       {/* ============================================================== */}
       <div className="fixed bottom-6 right-5 z-40 no-print">
-        <div className="relative">
-          {mostrarOpcionesMozo && (
-            <div className="absolute right-0 bottom-16 w-64 bg-white border-2 border-[#0E6B7E]/30 rounded-3xl shadow-2xl overflow-hidden z-50 animate-in fade-in slide-in-from-bottom-3">
-              <div className="bg-[#0E6B7E] text-white px-4 py-3 flex items-center justify-between">
-                <span className="text-xs font-black flex items-center gap-1.5 uppercase tracking-wide">
-                  <Bell className="w-4 h-4 fill-[#84CC16] text-[#84CC16]" /> ¿En qué te ayudamos?
-                </span>
+        <button
+          onClick={() => setMostrarOpcionesMozo(true)}
+          className="bg-[#0E6B7E] hover:bg-[#094754] text-white px-4 py-3 rounded-full shadow-2xl flex items-center gap-2 border-2 border-white transition-all transform hover:scale-105 active:scale-95 cursor-pointer"
+          title="Llamar al mozo"
+        >
+          <Bell className="w-5 h-5 fill-[#84CC16] text-[#84CC16] animate-bounce" />
+          <span className="text-xs font-black tracking-wide uppercase">Mozo</span>
+        </button>
+      </div>
+
+      {mostrarOpcionesMozo && (
+        <div
+          className="fixed inset-0 bg-[#0B192C]/65 backdrop-blur-xs z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 no-print"
+          onClick={() => setMostrarOpcionesMozo(false)}
+        >
+          <div
+            className="w-full sm:max-w-sm bg-[#F6F8F7] rounded-t-3xl sm:rounded-3xl shadow-2xl border-2 border-[#0E6B7E] overflow-hidden animate-in fade-in slide-in-from-bottom-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Cabecera Retro Marina con Cenefa Ajedrezada */}
+            <div className="bg-[#0E6B7E] text-white">
+              <div className="px-4 py-3.5 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-full bg-white/15 border border-white/25 flex items-center justify-center">
+                    <Bell className="w-4 h-4 fill-[#84CC16] text-[#84CC16]" />
+                  </div>
+                  <div>
+                    <h3 className="titulo-retro text-sm text-white tracking-wide leading-tight">
+                      ¿QUÉ NECESITAS EN TU MESA?
+                    </h3>
+                    <span className="text-[10px] text-cyan-100 font-semibold block">
+                      Mesa {sesion?.numero_mesa || 'Actual'} • Selección rápida (1 toque)
+                    </span>
+                  </div>
+                </div>
                 <button
                   onClick={() => setMostrarOpcionesMozo(false)}
-                  className="p-1 rounded-full hover:bg-black/20 text-white cursor-pointer"
+                  className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="p-2 space-y-1 bg-[#F6F8F7]">
+              <div className="borde-ajedrez h-2 w-full" />
+            </div>
+
+            {/* Botones grandes de selección rápida */}
+            <div className="p-4 space-y-2.5 bg-[#F6F8F7]">
+              <div className="grid grid-cols-1 gap-2">
                 {MOTIVOS_MOZO.map(motivo => (
                   <button
                     key={motivo}
-                    onClick={() => {
-                      llamarMozo(motivo);
-                      setMostrarOpcionesMozo(false);
-                    }}
-                    className="w-full text-left text-xs font-bold text-slate-800 hover:bg-[#E2F1F3] hover:text-[#0E6B7E] px-3.5 py-2.5 rounded-xl transition cursor-pointer flex items-center justify-between"
+                    type="button"
+                    disabled={enviandoMozo}
+                    onClick={() => llamarMozo(motivo)}
+                    className="w-full bg-white hover:bg-[#E2F1F3] active:scale-[0.99] border-2 border-[#0E6B7E]/20 hover:border-[#0E6B7E] text-[#0B192C] font-black text-sm px-4 py-3 rounded-2xl shadow-xs transition flex items-center justify-between cursor-pointer disabled:opacity-60"
                   >
                     <span>{motivo}</span>
-                    <span className="text-slate-400 font-bold">›</span>
+                    <span className="text-[11px] font-extrabold text-[#0E6B7E] bg-[#E2F1F3] px-2.5 py-0.5 rounded-full">
+                      Enviar ›
+                    </span>
                   </button>
                 ))}
               </div>
+
+              {/* Input opcional corto ("Otra solicitud...") */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (motivoPersonalizado.trim()) {
+                    llamarMozo(motivoPersonalizado.trim());
+                  }
+                }}
+                className="pt-2 border-t border-[#0E6B7E]/15 flex gap-2"
+              >
+                <input
+                  type="text"
+                  maxLength={90}
+                  value={motivoPersonalizado}
+                  onChange={(e) => setMotivoPersonalizado(e.target.value)}
+                  placeholder="Otra solicitud... (ej. silla para bebé)"
+                  className="flex-1 bg-white border border-[#0E6B7E]/25 rounded-xl px-3 py-2.5 text-xs text-[#0B192C] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0E6B7E]"
+                />
+                <button
+                  type="submit"
+                  disabled={enviandoMozo || !motivoPersonalizado.trim()}
+                  className="bg-[#84CC16] hover:bg-[#65a30d] disabled:opacity-50 text-[#0B192C] font-black text-xs px-4 py-2.5 rounded-xl shadow-xs transition cursor-pointer whitespace-nowrap"
+                >
+                  {enviandoMozo ? '...' : 'Llamar'}
+                </button>
+              </form>
             </div>
-          )}
-          <button
-            onClick={() => setMostrarOpcionesMozo(v => !v)}
-            className="bg-[#0E6B7E] hover:bg-[#094754] text-white px-4 py-3 rounded-full shadow-2xl flex items-center gap-2 border-2 border-white transition-all transform hover:scale-105 active:scale-95 cursor-pointer"
-            title="Llamar al mozo"
-          >
-            <Bell className="w-5 h-5 fill-[#84CC16] text-[#84CC16] animate-bounce" />
-            <span className="text-xs font-black tracking-wide uppercase">Mozo</span>
-          </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* ============================================================== */}
       {/* MODAL TICKET DE COMPRA DIGITAL PARA EL CLIENTE                */}

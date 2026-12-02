@@ -5,12 +5,18 @@ import { api, socket } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast, ToastContainer } from '../components/Toast';
 import {
+  reproducirCampanaRestaurante,
+  desbloquearAudio,
+  formatearTiempoTranscurrido
+} from '../utils/sound';
+import {
   Users,
   LayoutGrid,
   UtensilsCrossed,
   UserCheck,
   Star,
   Bell,
+  Clock,
   RefreshCw,
   LogOut,
   Plus,
@@ -47,6 +53,12 @@ export default function MozosAdminView() {
 
   // Sonido y Alertas
   const [sonidoActivo, setSonidoActivo] = useState(true);
+  const sonidoActivoRef = useRef(true);
+  useEffect(() => {
+    sonidoActivoRef.current = sonidoActivo;
+  }, [sonidoActivo]);
+  const [llamadosEnVivo, setLlamadosEnVivo] = useState([]);
+  const [ahoraMs, setAhoraMs] = useState(Date.now());
 
   // Configuración GPS / Geocerca y Pagos
   const [configuracionGPS, setConfiguracionGPS] = useState({
@@ -292,7 +304,7 @@ export default function MozosAdminView() {
   const cargarTodo = async () => {
     try {
       setCargando(true);
-      const [resMesas, resZonas, resCats, resPlatos, resMeta, resGrupos, resUsers, resResenas, resConfig, resCaja] = await Promise.allSettled([
+      const [resMesas, resZonas, resCats, resPlatos, resMeta, resGrupos, resUsers, resResenas, resConfig, resCaja, resLlamados] = await Promise.allSettled([
         api.adminListarMesas(),
         api.adminListarZonas(),
         api.adminListarCategorias(),
@@ -302,7 +314,8 @@ export default function MozosAdminView() {
         api.adminListarUsuarios(),
         api.adminObtenerResenas(),
         api.adminObtenerConfiguracion().catch(() => ({ ok: false })),
-        api.obtenerTicketsCaja().catch(() => ({ ok: false }))
+        api.obtenerTicketsCaja().catch(() => ({ ok: false })),
+        api.mozoListarLlamados().catch(() => ({ ok: false }))
       ]);
 
       const val = (res) => (res.status === 'fulfilled' ? res.value : null);
@@ -317,6 +330,7 @@ export default function MozosAdminView() {
       const dResenas = val(resResenas);
       const dConfig = val(resConfig);
       const dCaja = val(resCaja);
+      const dLlamados = val(resLlamados);
 
       if (dMesas?.ok && Array.isArray(dMesas.data)) setMesas(dMesas.data);
       if (dZonas?.ok && Array.isArray(dZonas.data)) setZonas(dZonas.data);
@@ -328,6 +342,7 @@ export default function MozosAdminView() {
       if (dResenas?.ok && dResenas.data) setDatosResenas(dResenas.data);
       if (dConfig?.ok && dConfig.data) setConfiguracionGPS(dConfig.data);
       if (dCaja?.ok && Array.isArray(dCaja.data)) setTicketsCaja(dCaja.data);
+      if (dLlamados?.ok && Array.isArray(dLlamados.data)) setLlamadosEnVivo(dLlamados.data);
     } catch (e) {
       console.error('Error cargando panel de control:', e);
       showToast('error', 'Error al cargar datos', 'Revisa la conexión o intenta refrescar.');
@@ -344,6 +359,18 @@ export default function MozosAdminView() {
   useEffect(() => {
     socket.emit('unirse_mozos');
 
+    socket.on('alerta_mozo_recibida', (alerta) => {
+      if (alerta?.estado === 'PENDIENTE' || !alerta?.estado) {
+        setLlamadosEnVivo(prev => [alerta, ...prev.filter(l => l.id_llamado !== alerta.id_llamado)]);
+        if (sonidoActivoRef.current) reproducirCampanaRestaurante('alerta');
+        showToast('info', `🔔 Mesa ${alerta.numero_mesa}`, alerta.motivo || 'Solicita atención');
+      }
+    });
+
+    socket.on('llamado_mozo_atendido', (data) => {
+      setLlamadosEnVivo(prev => prev.filter(l => l.id_llamado !== data.id_llamado));
+    });
+
     socket.on('llamar_mozo', (alerta) => {
       setAlertas(prev => [
         {
@@ -357,7 +384,7 @@ export default function MozosAdminView() {
         },
         ...prev
       ]);
-      playNotificationSound('alerta');
+      if (sonidoActivoRef.current) reproducirCampanaRestaurante('alerta');
       showToast('info', `🔔 Mesa ${alerta.numero_mesa}`, alerta.motivo || 'Solicita atención');
     });
 
@@ -406,7 +433,18 @@ export default function MozosAdminView() {
       cargarTicketsCaja();
     });
 
+    const timerReloj = setInterval(() => setAhoraMs(Date.now()), 1000);
+    const timerPollingLlamados = setInterval(() => {
+      api.mozoListarLlamados().then(r => {
+        if (r?.ok && Array.isArray(r.data)) setLlamadosEnVivo(r.data);
+      }).catch(() => {});
+    }, 5000);
+
     return () => {
+      clearInterval(timerReloj);
+      clearInterval(timerPollingLlamados);
+      socket.off('alerta_mozo_recibida');
+      socket.off('llamado_mozo_atendido');
       socket.off('llamar_mozo');
       socket.off('alerta_mesa');
       socket.off('estado_plato_actualizado');
@@ -416,6 +454,20 @@ export default function MozosAdminView() {
       socket.off('pedido_pagado_confirmado');
     };
   }, [sonidoActivo]);
+
+  const atenderLlamadoEnVivo = async (id_llamado) => {
+    try {
+      const res = await api.mozoAtenderLlamado(id_llamado);
+      if (res?.ok) {
+        setLlamadosEnVivo(prev => prev.filter(l => l.id_llamado !== id_llamado));
+        showToast('success', '✅ Llamado atendido', 'Se notificó al cliente y se sincronizó con Mozo.');
+      } else {
+        showToast('error', 'Error', res?.error || 'No se pudo marcar como atendido.');
+      }
+    } catch (e) {
+      showToast('error', 'Error', 'Fallo de conexión al atender llamado.');
+    }
+  };
 
   const handleCerrarSesion = () => {
     cerrarSesion();
@@ -1147,27 +1199,28 @@ export default function MozosAdminView() {
 
           {/* Acciones Rápidas */}
           <div className="flex items-center gap-2">
-            {/* Botón de Sonido de Cocina / Alertas */}
+            {/* Botón de Sonido de Cocina / Alertas con prueba Web Audio API */}
             <button
               onClick={() => {
-                const nuevoEstado = !sonidoActivo;
-                setSonidoActivo(nuevoEstado);
-                showToast(
-                  nuevoEstado ? 'info' : 'warning',
-                  nuevoEstado ? 'Sonido activado' : 'Sonido silenciado',
-                  nuevoEstado ? 'Sonarán campanas de cocina y llamados de mozo' : 'Alertas sonoras desactivadas'
-                );
-                if (nuevoEstado) playNotificationSound('alerta');
+                desbloquearAudio();
+                if (!sonidoActivo) {
+                  setSonidoActivo(true);
+                  reproducirCampanaRestaurante('alerta');
+                  showToast('info', '🔔 Sonido activo', 'Sonarán campanas de cocina y llamados de mozo');
+                } else {
+                  reproducirCampanaRestaurante('alerta');
+                  showToast('info', '🔔 Prueba de timbre', 'El audio de alertas está activo');
+                }
               }}
-              className={`p-2 rounded-xl transition flex items-center gap-1.5 text-xs font-bold cursor-pointer ${
+              className={`px-2.5 py-2 rounded-xl transition flex items-center gap-1.5 text-xs font-bold cursor-pointer border ${
                 sonidoActivo
-                  ? 'bg-white/20 text-white hover:bg-white/30'
-                  : 'bg-black/20 text-white/50 hover:bg-black/30'
+                  ? 'bg-white/20 text-white hover:bg-white/30 border-[#84CC16]/50'
+                  : 'bg-black/20 text-white/50 hover:bg-black/30 border-white/10'
               }`}
-              title={sonidoActivo ? 'Silenciar alertas sonoras' : 'Activar alertas sonoras'}
+              title="Probar timbre de alertas"
             >
               {sonidoActivo ? <Volume2 className="w-4 h-4 text-[#84CC16]" /> : <VolumeX className="w-4 h-4" />}
-              <span className="hidden sm:inline">{sonidoActivo ? 'Sonido ON' : 'Silencio'}</span>
+              <span className="hidden sm:inline">{sonidoActivo ? '🔔 Sonido activo' : 'Silencio'}</span>
             </button>
 
             <button
@@ -1230,6 +1283,65 @@ export default function MozosAdminView() {
 
       {/* CONTENIDO PRINCIPAL SEGÚN PESTAÑA */}
       <main className="no-print flex-1 max-w-7xl w-full mx-auto p-6">
+        {/* BANDEJA VISUAL DE LLAMADOS DE MESA EN VIVO (SINCRONIZADA CON /MOZO) */}
+        {llamadosEnVivo.length > 0 && (
+          <section className="mb-6 rounded-3xl overflow-hidden border-2 border-[#84CC16] shadow-lg bg-white">
+            <div className="bg-[#0E6B7E] text-white px-4 py-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Bell className="w-5 h-5 text-[#84CC16] fill-[#84CC16] animate-bounce" />
+                <h2 className="titulo-retro text-sm sm:text-base tracking-wide text-white">
+                  LLAMADOS DE MESA EN VIVO ({llamadosEnVivo.length})
+                </h2>
+              </div>
+              <span className="text-[11px] font-bold bg-[#84CC16] text-[#0B192C] px-2.5 py-0.5 rounded-full">
+                Atención inmediata
+              </span>
+            </div>
+            <div className="borde-ajedrez h-2 w-full" />
+
+            <div className="p-4 bg-[#F6F8F7] grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {llamadosEnVivo.map(ll => (
+                <div
+                  key={ll.id_llamado}
+                  className="bg-white rounded-2xl p-4 border-2 border-amber-400 ring-2 ring-[#84CC16]/40 shadow-sm flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="bg-[#0B192C] text-white text-xs font-black px-2.5 py-1 rounded-xl">
+                        Mesa {ll.numero_mesa}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-black text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-full">
+                        <Clock className="w-3 h-3" />
+                        {formatearTiempoTranscurrido(ll.creado_en, ahoraMs)}
+                      </span>
+                    </div>
+
+                    <p className="text-sm font-black text-[#0B192C] leading-snug">
+                      {ll.motivo || 'Solicita atención en mesa'}
+                    </p>
+
+                    {ll.platos_resumen && (
+                      <div className="bg-[#F6F8F7] border border-[#0E6B7E]/15 rounded-xl px-2.5 py-1.5 text-[11px] text-slate-600">
+                        <span className="font-bold text-[#0E6B7E] block text-[10px] uppercase">
+                          Pedido activo en mesa:
+                        </span>
+                        <span className="truncate block">{ll.platos_resumen}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    onClick={() => atenderLlamadoEnVivo(ll.id_llamado)}
+                    className="w-full bg-[#84CC16] hover:bg-[#65a30d] text-[#0B192C] font-black text-xs py-2.5 px-3 rounded-xl transition shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    ✓ Ya se llevó lo solicitado
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {cargando ? (
           <div className="text-center py-24 text-slate-500 font-medium">Cargando módulos...</div>
         ) : (
