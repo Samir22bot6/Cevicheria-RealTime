@@ -45,7 +45,6 @@ export const CartaService = {
             )
           `)
           .eq('activa', true)
-          .eq('platos.disponible', true)
           .order('orden_visualizacion', { ascending: true });
 
         if (!catErr && categorias && categorias.length > 0) {
@@ -79,7 +78,7 @@ export const CartaService = {
       .sort((a, b) => a.orden_visualizacion - b.orden_visualizacion)
       .map(cat => {
         const platosCat = mockDb.platos
-          .filter(p => p.id_categoria === cat.id_categoria && p.disponible)
+          .filter(p => p.id_categoria === cat.id_categoria)
           .map(plato => {
             const estacion = mockDb.estaciones_cocina.find(e => e.id_estacion === plato.id_estacion);
             const gruposIds = mockDb.plato_grupos_opciones

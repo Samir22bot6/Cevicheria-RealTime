@@ -397,9 +397,35 @@ export default function ClienteView() {
       refrescarCuentaConNotificacion();
     });
 
-    // Refrescar carta cuando el admin actualice disponibilidad
-    socket.on('carta_actualizada', () => {
-      api.obtenerCarta().then(r => { if (r.ok) setCarta(r.data); });
+    // Refrescar carta en tiempo real cuando Cocina o Admin cambie disponibilidad
+    socket.on('carta_actualizada', (payload) => {
+      if (payload?.id_plato !== undefined && payload?.disponible !== undefined) {
+        setCarta(prevCarta =>
+          prevCarta.map(cat => ({
+            ...cat,
+            platos: (cat.platos || []).map(p =>
+              Number(p.id_plato) === Number(payload.id_plato)
+                ? { ...p, disponible: payload.disponible }
+                : p
+            )
+          }))
+        );
+
+        if (payload.disponible === false) {
+          setCarrito(prevCarrito => {
+            const enCarrito = prevCarrito.find(c => Number(c.id_plato) === Number(payload.id_plato));
+            if (enCarrito) {
+              showToast(
+                'warning',
+                '⚠️ Plato agotado en tu carrito',
+                `"${enCarrito.nombre}" se acaba de agotar por hoy. Reemplázalo antes de enviar tu pedido.`
+              );
+            }
+            return prevCarrito;
+          });
+        }
+      }
+      api.obtenerCarta().then(r => { if (r.ok) setCarta(r.data); }).catch(() => {});
     });
 
     socket.on('pago_procesado', () => {
@@ -1351,31 +1377,54 @@ export default function ClienteView() {
 
             {/* Listado de Platos */}
             <div className="space-y-3.5">
-              {categoriaActual?.platos?.map(plato => (
+              {categoriaActual?.platos?.map(plato => {
+                const agotado = plato.disponible === false;
+                return (
                 <div
                   key={plato.id_plato}
-                  onClick={() => abrirModalPlato(plato)}
-                  className="flex gap-3.5 bg-white hover:border-[#0E6B7E]/50 border border-slate-200/90 rounded-3xl p-3.5 cursor-pointer transition shadow-xs"
+                  onClick={() => !agotado && abrirModalPlato(plato)}
+                  className={`flex gap-3.5 bg-white border rounded-3xl p-3.5 transition shadow-xs ${
+                    agotado
+                      ? 'border-rose-200 bg-rose-50/30 opacity-85 cursor-not-allowed'
+                      : 'hover:border-[#0E6B7E]/50 border-slate-200/90 cursor-pointer'
+                  }`}
                 >
-                  <img
-                    src={plato.imagen_url || 'https://images.unsplash.com/photo-1535399831218-d5bd36d1a6b3?w=300'}
-                    alt={plato.nombre}
-                    className="w-24 h-24 rounded-2xl object-cover flex-shrink-0 shadow-xs"
-                  />
+                  <div className="relative w-24 h-24 flex-shrink-0">
+                    <img
+                      src={plato.imagen_url || 'https://images.unsplash.com/photo-1535399831218-d5bd36d1a6b3?w=300'}
+                      alt={plato.nombre}
+                      className={`w-24 h-24 rounded-2xl object-cover shadow-xs ${
+                        agotado ? 'opacity-40 grayscale' : ''
+                      }`}
+                    />
+                    {agotado && (
+                      <div className="absolute inset-0 flex items-center justify-center p-1">
+                        <span className="bg-rose-600 text-white text-[9px] font-black uppercase tracking-wider px-1.5 py-1 rounded-lg border-2 border-[#0B192C] -rotate-6 shadow-md text-center leading-tight">
+                          AGOTADO POR HOY
+                        </span>
+                      </div>
+                    )}
+                  </div>
                   <div className="flex-1 flex flex-col justify-between min-w-0">
                     <div>
                       <div className="flex items-start justify-between gap-1">
                         <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                          <h4 className="font-bold text-slate-900 text-sm leading-snug truncate">
+                          <h4 className={`font-bold text-sm leading-snug truncate ${
+                            agotado ? 'text-slate-500 line-through' : 'text-slate-900'
+                          }`}>
                             {plato.nombre}
                           </h4>
-                          {plato.modelo_3d_url && (
+                          {plato.modelo_3d_url && !agotado && (
                             <span className="bg-[#E2F1F3] text-[#0E6B7E] text-[10px] font-bold px-1.5 py-0.5 rounded border border-[#0E6B7E]/20">
                               📦 3D
                             </span>
                           )}
                         </div>
-                        {plato.es_recomendado_ia && (
+                        {agotado ? (
+                          <span className="inline-flex items-center bg-rose-100 text-rose-700 text-[10px] font-black px-2 py-0.5 rounded-md flex-shrink-0">
+                            Agotado
+                          </span>
+                        ) : plato.es_recomendado_ia && (
                           <span className="inline-flex items-center gap-0.5 bg-[#FDF3D8] text-[#B48218] text-[10px] font-bold px-2 py-0.5 rounded-md flex-shrink-0">
                             ★ Top
                           </span>
@@ -1387,26 +1436,35 @@ export default function ClienteView() {
                     </div>
                     <div className="flex items-center justify-between mt-2.5 pt-1">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-black text-slate-900 text-base">
+                        <span className={`font-black text-base ${agotado ? 'text-slate-400' : 'text-slate-900'}`}>
                           S/ {Number(plato.precio_base).toFixed(2)}
                         </span>
-                        <svg viewBox="0 0 24 24" className="w-4 h-4 fill-[#0E6B7E] flex-shrink-0">
-                          <path d="M12 2l2.4 2.8 3.7-.5 1 3.6 3.4 1.6-1 3.6 2.1 3.1-2.8 2.4.5 3.7-3.6 1-1.6 3.4-3.6-1-3.1 2.1-2.4-2.8-3.7.5-1-3.6-3.4-1.6 1-3.6-2.1-3.1 2.8-2.4-.5-3.7 3.6-1 1.6-3.4 3.6 1z" />
-                        </svg>
+                        {!agotado && (
+                          <svg viewBox="0 0 24 24" className="w-4 h-4 fill-[#0E6B7E] flex-shrink-0">
+                            <path d="M12 2l2.4 2.8 3.7-.5 1 3.6 3.4 1.6-1 3.6 2.1 3.1-2.8 2.4.5 3.7-3.6 1-1.6 3.4-3.6-1-3.1 2.1-2.4-2.8-3.7.5-1-3.6-3.4-1.6 1-3.6-2.1-3.1 2.8-2.4-.5-3.7 3.6-1 1.6-3.4 3.6 1z" />
+                          </svg>
+                        )}
                       </div>
                       <button
+                        type="button"
+                        disabled={agotado}
                         onClick={(e) => {
                           e.stopPropagation();
-                          abrirModalPlato(plato);
+                          if (!agotado) abrirModalPlato(plato);
                         }}
-                        className="text-xs font-bold text-[#0E6B7E] border border-[#0E6B7E] hover:bg-[#0E6B7E] hover:text-white px-3 py-1 rounded-xl transition cursor-pointer"
+                        className={`text-xs font-bold px-3 py-1 rounded-xl transition ${
+                          agotado
+                            ? 'bg-slate-200 text-slate-400 border border-slate-300 cursor-not-allowed'
+                            : 'text-[#0E6B7E] border border-[#0E6B7E] hover:bg-[#0E6B7E] hover:text-white cursor-pointer'
+                        }`}
                       >
-                        + Personalizar
+                        {agotado ? 'Agotado' : '+ Personalizar'}
                       </button>
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -1937,6 +1995,41 @@ export default function ClienteView() {
                   <span className="text-[10px] text-[#0E6B7E] font-bold">{carrito.length} plato(s) en comanda</span>
                 )}
               </div>
+
+              {/* Aviso si algún plato del carrito borrador acaba de agotarse */}
+              {(() => {
+                const agotadosEnCarrito = carrito.filter(item =>
+                  carta.some(cat =>
+                    (cat.platos || []).some(
+                      p => Number(p.id_plato) === Number(item.id_plato) && p.disponible === false
+                    )
+                  )
+                );
+                if (agotadosEnCarrito.length === 0) return null;
+                return (
+                  <div className="bg-rose-50 border-2 border-rose-400 rounded-2xl p-3 space-y-2 text-xs text-rose-900">
+                    <div className="font-black flex items-center gap-1.5 text-rose-700">
+                      <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                      <span>¡Atención! Hay plato(s) agotados en tu carrito</span>
+                    </div>
+                    <p className="text-[11px] text-rose-800">
+                      Cocina marcó como agotado:{' '}
+                      <strong>{agotadosEnCarrito.map(a => a.nombre).join(', ')}</strong>. Retíralo para reemplazarlo por otra opción.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const idsAgotados = new Set(agotadosEnCarrito.map(a => Number(a.id_plato)));
+                        setCarrito(prev => prev.filter(c => !idsAgotados.has(Number(c.id_plato))));
+                        showToast('info', 'Carrito actualizado', 'Se retiraron los platos agotados para que elijas otro.');
+                      }}
+                      className="w-full bg-rose-600 hover:bg-rose-700 text-white font-black py-1.5 px-3 rounded-xl text-[11px] transition cursor-pointer"
+                    >
+                      Quitar platos agotados del carrito
+                    </button>
+                  </div>
+                );
+              })()}
 
               {/* CONTENIDO 1: PAGO DIGITAL SIMULADO */}
               {pestanaModalCheckout === 'digital' && (

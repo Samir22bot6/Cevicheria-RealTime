@@ -65,7 +65,77 @@ export const AdminController = {
       const data = await AdminService.actualizarPlato(req.params.id, req.body);
       const io = getIO();
       if (io) {
-        io.emit('carta_actualizada', { id_plato: Number(req.params.id), disponible: data?.disponible });
+        io.emit('carta_actualizada', {
+          id_plato: Number(req.params.id),
+          disponible: data?.disponible,
+          nombre: data?.nombre
+        });
+      }
+      res.json({ ok: true, data });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: err.message });
+    }
+  },
+
+  async listarPlatosOperativos(req, res) {
+    try {
+      const todos = await AdminService.listarPlatos();
+      const rol = req.usuario?.rol;
+
+      const filtrados = todos.filter(p => {
+        const area = (p.area_cocina || '').toUpperCase();
+        const est = (p.estacion_nombre || '').toUpperCase();
+        if (rol === 'COCINA_FRIA') {
+          return area === 'FRIA' || est === 'BARRA_FRIA' || Number(p.id_estacion) === 1;
+        }
+        if (rol === 'COCINA_CALIENTE') {
+          return area === 'CALIENTE' || est === 'COCINA_CALIENTE' || Number(p.id_estacion) === 2;
+        }
+        return true; // ADMIN, MOZO, CAJERO ven toda la carta
+      });
+
+      res.json({ ok: true, data: filtrados });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  },
+
+  async actualizarDisponibilidadPlato(req, res) {
+    try {
+      const id = Number(req.params.id);
+      const { disponible } = req.body;
+      if (typeof disponible !== 'boolean') {
+        return res.status(400).json({ ok: false, error: 'El campo disponible (boolean) es requerido' });
+      }
+
+      const rol = req.usuario?.rol;
+      if (rol === 'COCINA_FRIA' || rol === 'COCINA_CALIENTE') {
+        const todos = await AdminService.listarPlatos();
+        const plato = todos.find(p => Number(p.id_plato) === id);
+        if (!plato) {
+          return res.status(404).json({ ok: false, error: 'Plato no encontrado' });
+        }
+        const area = (plato.area_cocina || '').toUpperCase();
+        const est = (plato.estacion_nombre || '').toUpperCase();
+        const esFria = area === 'FRIA' || est === 'BARRA_FRIA' || Number(plato.id_estacion) === 1;
+        const esCaliente = area === 'CALIENTE' || est === 'COCINA_CALIENTE' || Number(plato.id_estacion) === 2;
+
+        if ((rol === 'COCINA_FRIA' && !esFria) || (rol === 'COCINA_CALIENTE' && !esCaliente)) {
+          return res.status(403).json({
+            ok: false,
+            error: 'Acceso restringido: no puedes modificar la disponibilidad de platos de otra estación'
+          });
+        }
+      }
+
+      const data = await AdminService.actualizarPlato(id, { disponible });
+      const io = getIO();
+      if (io) {
+        io.emit('carta_actualizada', {
+          id_plato: id,
+          disponible: data?.disponible,
+          nombre: data?.nombre
+        });
       }
       res.json({ ok: true, data });
     } catch (err) {

@@ -376,6 +376,12 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN NULL;
 END $$;
 
+DO $$
+BEGIN
+    ALTER PUBLICATION supabase_realtime ADD TABLE platos;
+EXCEPTION WHEN OTHERS THEN NULL;
+END $$;
+
 -- ============================================================================
 -- 12. SEGURIDAD Y POLÍTICAS ROW LEVEL SECURITY (RLS)
 -- ============================================================================
@@ -387,10 +393,14 @@ ALTER TABLE llamados_mozo ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pagos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE resenas_experiencia ENABLE ROW LEVEL SECURITY;
 
--- Políticas de lectura pública controlada para catálogo y mesas
+-- Políticas de lectura y actualización controlada para catálogo y mesas
 ALTER TABLE platos ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Lectura pública de platos disponibles" ON platos 
-    FOR SELECT USING (disponible = TRUE);
+DROP POLICY IF EXISTS "Lectura pública de platos disponibles" ON platos;
+CREATE POLICY "Lectura pública de platos" ON platos 
+    FOR SELECT USING (TRUE);
+DROP POLICY IF EXISTS "Actualización de disponibilidad de platos" ON platos;
+CREATE POLICY "Actualización de disponibilidad de platos" ON platos 
+    FOR UPDATE USING (TRUE) WITH CHECK (TRUE);
 
 ALTER TABLE categorias_carta ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Lectura pública de categorías activas" ON categorias_carta 

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api, socket } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast, ToastContainer } from '../components/Toast';
+import GestorDisponibilidadCarta from '../components/GestorDisponibilidadCarta';
 import {
   Receipt,
   DollarSign,
@@ -17,7 +18,8 @@ import {
   AlertTriangle,
   QrCode,
   Users,
-  Printer
+  Printer,
+  Utensils
 } from 'lucide-react';
 
 export default function CajeroView() {
@@ -36,6 +38,7 @@ export default function CajeroView() {
   const [filtroTickets, setFiltroTickets] = useState('TODOS');
   const [busquedaTickets, setBusquedaTickets] = useState('');
   const [ticketImpresion, setTicketImpresion] = useState(null);
+  const [mostrarDisponibilidad, setMostrarDisponibilidad] = useState(false);
   const [cargando, setCargando] = useState(true);
 
   // Modal Confirmación Custom
@@ -287,6 +290,19 @@ export default function CajeroView() {
             )}
 
             <button
+              onClick={() => setMostrarDisponibilidad(v => !v)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer border ${
+                mostrarDisponibilidad
+                  ? 'bg-[#84CC16] text-[#0B192C] border-[#84CC16]'
+                  : 'bg-white/15 hover:bg-white/25 text-white border-white/20'
+              }`}
+              title="Consultar disponibilidad de platos en vivo"
+            >
+              <Utensils className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Disponibilidad</span>
+            </button>
+
+            <button
               onClick={() => cargarDatos()}
               className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
               title="Refrescar datos"
@@ -318,6 +334,9 @@ export default function CajeroView() {
 
       {/* CONTENIDO PRINCIPAL */}
       <main className="max-w-6xl mx-auto px-4 pt-5 w-full flex-1 space-y-6">
+        {mostrarDisponibilidad && (
+          <GestorDisponibilidadCarta rol="CAJERO" showToast={showToast} />
+        )}
         {/* MÉTRICAS DEL TURNO DE CAJA */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
           <div className="bg-white p-4 rounded-3xl border border-[#0E6B7E]/20 shadow-xs">

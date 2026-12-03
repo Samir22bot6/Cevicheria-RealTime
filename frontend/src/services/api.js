@@ -538,6 +538,22 @@ export const api = {
     return res.json();
   },
 
+  async operacionesListarPlatos() {
+    const res = await fetch(`${API_BASE_URL}/operaciones/platos`, {
+      headers: getHeaders()
+    });
+    return res.json();
+  },
+
+  async operacionesCambiarDisponibilidadPlato(id_plato, disponible) {
+    const res = await fetch(`${API_BASE_URL}/operaciones/platos/${id_plato}/disponibilidad`, {
+      method: 'PATCH',
+      headers: getHeaders(),
+      body: JSON.stringify({ disponible })
+    });
+    return res.json();
+  },
+
   // --- OPERACIONES: CAJERO ---
   async cajeroListarMesas() {
     const res = await fetch(`${API_BASE_URL}/cajero/mesas`, { headers: getHeaders() });

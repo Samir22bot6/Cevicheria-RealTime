@@ -3,7 +3,8 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { api, socket } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast, ToastContainer } from '../components/Toast';
-import { ChefHat, Clock, CheckCircle, Flame, ArrowLeft, RefreshCw, LogOut } from 'lucide-react';
+import GestorDisponibilidadCarta from '../components/GestorDisponibilidadCarta';
+import { ChefHat, Clock, CheckCircle, Flame, ArrowLeft, RefreshCw, LogOut, Utensils } from 'lucide-react';
 
 export default function CocinaKdsView({ estacionProp }) {
   const location = useLocation();
@@ -19,6 +20,7 @@ export default function CocinaKdsView({ estacionProp }) {
   };
 
   const [estacion, setEstacion] = useState(determinarEstacionInicial);
+  const [vistaKds, setVistaKds] = useState('comandas'); // 'comandas' | 'disponibilidad'
   const [items, setItems] = useState([]);
   const [cargando, setCargando] = useState(true);
 
@@ -166,26 +168,54 @@ export default function CocinaKdsView({ estacionProp }) {
             </div>
           </div>
 
-          {/* Selector de Estación */}
+          {/* Selector de Estación (oculto si el rol es específico de una sola estación) */}
+          {usuario?.rol === 'ADMIN' && (
+            <div className="flex bg-[#0B192C]/50 p-1 rounded-xl border border-white/10 text-xs font-bold">
+              {[
+                { id: 'TODAS', label: 'Todas las Estaciones' },
+                { id: 'BARRA_FRIA', label: '🐟 Barra Fría' },
+                { id: 'COCINA_CALIENTE', label: '🔥 Cocina Caliente' },
+                { id: 'BAR_BEBIDAS', label: '🍹 Bar Bebidas' }
+              ].map(e => (
+                <button
+                  key={e.id}
+                  onClick={() => setEstacion(e.id)}
+                  className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                    estacion === e.id
+                      ? 'bg-[#84CC16] text-[#0B192C] font-black shadow-xs'
+                      : 'text-white/80 hover:text-white'
+                  }`}
+                >
+                  {e.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Switch Comandas vs Disponibilidad de Carta */}
           <div className="flex bg-[#0B192C]/50 p-1 rounded-xl border border-white/10 text-xs font-bold">
-            {[
-              { id: 'TODAS', label: 'Todas las Estaciones' },
-              { id: 'BARRA_FRIA', label: '🐟 Barra Fría' },
-              { id: 'COCINA_CALIENTE', label: '🔥 Cocina Caliente' },
-              { id: 'BAR_BEBIDAS', label: '🍹 Bar Bebidas' }
-            ].map(e => (
-              <button
-                key={e.id}
-                onClick={() => setEstacion(e.id)}
-                className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
-                  estacion === e.id
-                    ? 'bg-[#84CC16] text-[#0B192C] font-black shadow-xs'
-                    : 'text-white/80 hover:text-white'
-                }`}
-              >
-                {e.label}
-              </button>
-            ))}
+            <button
+              onClick={() => setVistaKds('comandas')}
+              className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 ${
+                vistaKds === 'comandas'
+                  ? 'bg-[#84CC16] text-[#0B192C] font-black shadow-xs'
+                  : 'text-white/80 hover:text-white'
+              }`}
+            >
+              <ChefHat className="w-3.5 h-3.5" />
+              Comandas en Vivo
+            </button>
+            <button
+              onClick={() => setVistaKds('disponibilidad')}
+              className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 ${
+                vistaKds === 'disponibilidad'
+                  ? 'bg-[#84CC16] text-[#0B192C] font-black shadow-xs'
+                  : 'text-white/80 hover:text-white'
+              }`}
+            >
+              <Utensils className="w-3.5 h-3.5" />
+              Disponibilidad de Carta
+            </button>
           </div>
 
           <div className="flex items-center gap-2">
@@ -213,9 +243,17 @@ export default function CocinaKdsView({ estacionProp }) {
         <div className="h-2.5 w-full borde-ajedrez" />
       </header>
 
-      {/* Grid de Comandas */}
+      {/* Contenido Principal: Comandas o Disponibilidad de Carta */}
       <main className="flex-1 p-6">
-        {cargando ? (
+        {vistaKds === 'disponibilidad' ? (
+          <div className="max-w-6xl mx-auto">
+            <GestorDisponibilidadCarta
+              rol={usuario?.rol || (estacion === 'BARRA_FRIA' ? 'COCINA_FRIA' : estacion === 'COCINA_CALIENTE' ? 'COCINA_CALIENTE' : 'ADMIN')}
+              estacionFiltro={estacion}
+              showToast={showToast}
+            />
+          </div>
+        ) : cargando ? (
           <div className="text-center py-20 text-slate-500 font-medium">Cargando comandas activas...</div>
         ) : items.length === 0 ? (
           <div className="text-center py-24 text-slate-500">

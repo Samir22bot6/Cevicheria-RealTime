@@ -4,6 +4,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { api, socket } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast, ToastContainer } from '../components/Toast';
+import GestorDisponibilidadCarta from '../components/GestorDisponibilidadCarta';
 import {
   reproducirCampanaRestaurante,
   desbloquearAudio,
@@ -1178,6 +1179,15 @@ export default function MozosAdminView() {
               Carta y Extras
             </button>
             <button
+              onClick={() => setPestanaActiva('disponibilidad')}
+              className={`px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition cursor-pointer ${
+                pestanaActiva === 'disponibilidad' ? 'bg-[#84CC16] text-[#0B192C] font-black shadow-xs' : 'text-white/80 hover:text-white'
+              }`}
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              Disponibilidad
+            </button>
+            <button
               onClick={() => setPestanaActiva('personal')}
               className={`px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition cursor-pointer ${
                 pestanaActiva === 'personal' ? 'bg-[#84CC16] text-[#0B192C] font-black shadow-xs' : 'text-white/80 hover:text-white'
@@ -1346,6 +1356,9 @@ export default function MozosAdminView() {
           <div className="text-center py-24 text-slate-500 font-medium">Cargando módulos...</div>
         ) : (
           <>
+            {pestanaActiva === 'disponibilidad' && (
+              <GestorDisponibilidadCarta rol={usuario?.rol || 'ADMIN'} showToast={showToast} />
+            )}
             {/* ============================================================== */}
             {/* PESTAÑA 1: SALÓN Y COBROS EN VIVO                              */}
             {/* ============================================================== */}

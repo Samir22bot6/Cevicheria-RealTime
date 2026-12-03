@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api, socket } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast, ToastContainer } from '../components/Toast';
+import GestorDisponibilidadCarta from '../components/GestorDisponibilidadCarta';
 import {
   reproducirCampanaRestaurante,
   desbloquearAudio,
@@ -37,6 +38,7 @@ export default function MozoView() {
   const [zonas, setZonas] = useState([]);
   const [llamados, setLlamados] = useState([]);
   const [cargando, setCargando] = useState(true);
+  const [mostrarDisponibilidad, setMostrarDisponibilidad] = useState(false);
   const [sonidoActivo, setSonidoActivo] = useState(true);
   const [ahoraMs, setAhoraMs] = useState(Date.now());
   const sonidoActivoRef = useRef(true);
@@ -223,6 +225,19 @@ export default function MozoView() {
               </Link>
             )}
 
+            <button
+              onClick={() => setMostrarDisponibilidad(v => !v)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer border ${
+                mostrarDisponibilidad
+                  ? 'bg-[#84CC16] text-[#0B192C] border-[#84CC16]'
+                  : 'bg-white/15 hover:bg-white/25 text-white border-white/20'
+              }`}
+              title="Consultar disponibilidad de platos en vivo"
+            >
+              <Utensils className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Disponibilidad</span>
+            </button>
+
             {/* Indicador Sonido Activo + Botón de prueba */}
             <button
               onClick={() => {
@@ -279,6 +294,11 @@ export default function MozoView() {
 
       {/* CONTENIDO PRINCIPAL */}
       <main className="max-w-6xl mx-auto px-4 pt-5 w-full flex-1">
+        {mostrarDisponibilidad && (
+          <div className="mb-6">
+            <GestorDisponibilidadCarta rol="MOZO" showToast={showToast} />
+          </div>
+        )}
         {/* BANDEJA VISUAL DE LLAMADOS DE MESA EN VIVO */}
         {llamados.length > 0 && (
           <section className="mb-6 rounded-3xl overflow-hidden border-2 border-[#84CC16] shadow-lg bg-white">
