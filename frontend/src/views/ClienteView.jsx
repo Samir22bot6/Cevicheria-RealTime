@@ -28,7 +28,6 @@ import {
   Copy,
   FileText,
   QrCode,
-  LogOut,
   Flame,
   ChevronLeft,
   CookingPot
@@ -1209,8 +1208,8 @@ export default function ClienteView() {
             </div>
           </div>
 
-          {/* Lado Derecho: 4 Disparadores (Ver Pedido, Mozo, Mi Cuenta, Salir) */}
-          <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+          {/* Lado Derecho: Disparadores de Pedido y Cuenta */}
+          <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0">
             {/* 1. Botón Ver Pedido en Vivo */}
             <button
               onClick={() => setVistaVerPedidoVivo(true)}
@@ -1218,7 +1217,7 @@ export default function ClienteView() {
               title="Ver estado de mi pedido en vivo"
             >
               {todosLosItemsPedido.length > 0 ? (
-                <div className="bg-[#0E6B7E] text-white px-2 py-1.5 rounded-2xl flex items-center gap-1 shadow-xs group-hover:bg-[#0c5665] transition active:scale-95 border border-[#84CC16]/60">
+                <div className="bg-[#0E6B7E] text-white px-2.5 py-1.5 rounded-2xl flex items-center gap-1.5 shadow-xs group-hover:bg-[#0c5665] transition active:scale-95 border border-[#84CC16]/60">
                   <ChefHat className="w-3.5 h-3.5 text-[#84CC16] flex-shrink-0" />
                   <span className="w-1.5 h-1.5 rounded-full bg-[#84CC16] animate-pulse flex-shrink-0"></span>
                   <span className="text-[10px] sm:text-[11px] font-black text-white whitespace-nowrap leading-none">
@@ -1246,7 +1245,7 @@ export default function ClienteView() {
               className="flex flex-col items-center group cursor-pointer focus:outline-none"
               title="Ver mi cuenta o pagar"
             >
-              <div className="bg-[#0B192C] text-white px-2 py-1.5 rounded-2xl flex items-center gap-1 shadow-xs group-hover:bg-slate-800 transition active:scale-95">
+              <div className="bg-[#0B192C] text-white px-2.5 py-1.5 rounded-2xl flex items-center gap-1.5 shadow-xs group-hover:bg-slate-800 transition active:scale-95">
                 <Receipt className="w-3.5 h-3.5 text-white flex-shrink-0" />
                 <span className="bg-[#0E6B7E] text-white text-[9px] font-black px-1.5 py-0.5 rounded-full min-w-3.5 text-center leading-none">
                   {cantItemsHeader}
@@ -1256,21 +1255,6 @@ export default function ClienteView() {
                 </span>
               </div>
               <span className="text-[9px] sm:text-[10px] font-medium text-slate-600 mt-0.5 leading-none">Mi Cuenta</span>
-            </button>
-
-            {/* 4. Botón Salir */}
-            <button
-              onClick={() => {
-                sessionStorage.removeItem('cevicheria_cliente_qr');
-                navigate('/');
-              }}
-              className="flex flex-col items-center group cursor-pointer focus:outline-none pl-0.5"
-              title="Salir de la mesa"
-            >
-              <div className="w-8 h-8 flex items-center justify-center text-slate-400 group-hover:text-slate-700 transition active:scale-95">
-                <LogOut className="w-4 h-4 sm:w-5 sm:h-5" />
-              </div>
-              <span className="text-[9px] sm:text-[10px] font-medium text-slate-500 mt-0.5 leading-none">Salir</span>
             </button>
           </div>
         </div>
@@ -2991,17 +2975,20 @@ export default function ClienteView() {
 
       {/* ============================================================== */}
       {/* BOTÓN FLOTANTE LLAMAR MOZO + MODAL RETRO MARINO                */}
+      {/* Oculto cuando Don Lucho IA está abierto (pestana === 'ia')     */}
       {/* ============================================================== */}
-      <div className="fixed bottom-6 right-5 z-40 no-print">
-        <button
-          onClick={() => setMostrarOpcionesMozo(true)}
-          className="bg-[#0E6B7E] hover:bg-[#094754] text-white px-4 py-3 rounded-full shadow-2xl flex items-center gap-2 border-2 border-white transition-all transform hover:scale-105 active:scale-95 cursor-pointer"
-          title="Llamar al mozo"
-        >
-          <Bell className="w-5 h-5 fill-[#84CC16] text-[#84CC16] animate-bounce" />
-          <span className="text-xs font-black tracking-wide uppercase">Mozo</span>
-        </button>
-      </div>
+      {pestana !== 'ia' && (
+        <div className="fixed bottom-6 right-5 z-40 no-print">
+          <button
+            onClick={() => setMostrarOpcionesMozo(true)}
+            className="bg-[#0E6B7E] hover:bg-[#094754] text-white px-4 py-3 rounded-full shadow-2xl flex items-center gap-2 border-2 border-white transition-all transform hover:scale-105 active:scale-95 cursor-pointer"
+            title="Llamar al mozo"
+          >
+            <Bell className="w-5 h-5 fill-[#84CC16] text-[#84CC16] animate-bounce" />
+            <span className="text-xs font-black tracking-wide uppercase">Mozo</span>
+          </button>
+        </div>
+      )}
 
       {mostrarOpcionesMozo && (
         <div
