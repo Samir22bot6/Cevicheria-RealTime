@@ -43,10 +43,10 @@ export default function ClienteView() {
   const messagesEndRef = useRef(null);
 
   const CHIPS_INICIO_RAPIDO = [
-    'Combo para 2 con S/ 70',
-    'Algo fresco y sin picante',
-    'Platos calientes / sopas',
-    'Para compartir entre 4'
+    { label: '💰 Armar combo S/ 50', texto: 'Armar combo S/ 50' },
+    { label: '😂 Cuéntame un chiste', texto: 'Cuéntame un chiste' },
+    { label: '💧 Pedir agua al mozo', texto: 'Pedir agua al mozo' },
+    { label: '🐟 ¿Qué hay fresco hoy?', texto: '¿Qué hay fresco hoy?' }
   ];
 
   const [sesion, setSesion] = useState(null);
@@ -788,14 +788,28 @@ export default function ClienteView() {
 
       const res = await api.consultarIA(textoUsuario, contexto);
       if (res.ok && res.data) {
+        const itemsRecibidos = Array.isArray(res.data.items_sugeridos)
+          ? res.data.items_sugeridos
+          : (Array.isArray(res.data.items) ? res.data.items : []);
+
         setChatMensajes(prev => [...prev, {
           remitente: 'ia',
-          texto: res.data.mensaje_lucho || res.data.respuesta || '¡Excelente elección, causa!',
+          texto: res.data.mensaje || res.data.mensaje_lucho || res.data.respuesta || '¡Buena elección, sobrino!',
+          intencion: res.data.intencion || 'RECOMENDACION_COMBO',
+          motivo_mozo: res.data.motivo_mozo || '',
           accion: res.data.accion || 'SUGERIR_COMBO',
-          items_sugeridos: res.data.items_sugeridos || [],
+          items_sugeridos: itemsRecibidos,
           total_estimado: res.data.total_estimado || null,
           preguntas_rapidas: res.data.preguntas_rapidas || []
         }]);
+
+        if (res.data.intencion === 'LLAMAR_MOZO') {
+          showToast(
+            'success',
+            '🔔 Aviso enviado al mozo',
+            res.data.motivo_mozo || 'El mozo va en camino a tu mesa'
+          );
+        }
       }
     } catch (err) {
       setChatMensajes(prev => [
@@ -1502,14 +1516,14 @@ export default function ClienteView() {
 
             {/* Chips de Inicio Rápido */}
             <div className="flex gap-2 overflow-x-auto pb-2 mb-2 scrollbar-none flex-shrink-0">
-              {CHIPS_INICIO_RAPIDO.map(sugerencia => (
+              {CHIPS_INICIO_RAPIDO.map(chip => (
                 <button
-                  key={sugerencia}
+                  key={chip.texto}
                   disabled={consultandoIa}
-                  onClick={() => enviarPreguntaIa(null, sugerencia)}
+                  onClick={() => enviarPreguntaIa(null, chip.texto)}
                   className="whitespace-nowrap bg-[#E2F1F3] text-[#0E6B7E] text-[11px] font-bold px-3 py-1.5 rounded-full border border-[#0E6B7E]/20 hover:bg-[#D1E9EC] transition flex-shrink-0 cursor-pointer disabled:opacity-50 active:scale-95 shadow-2xs"
                 >
-                  🐟 {sugerencia}
+                  {chip.label}
                 </button>
               ))}
             </div>
@@ -1530,6 +1544,13 @@ export default function ClienteView() {
                   >
                     {m.texto}
                   </div>
+
+                  {/* Insignia visual cuando Don Lucho detecta intención LLAMAR_MOZO */}
+                  {m.remitente === 'ia' && m.intencion === 'LLAMAR_MOZO' && (
+                    <div className="mt-1.5 inline-flex items-center gap-1.5 bg-[#84CC16] text-[#0B192C] border border-[#0E6B7E] text-[11px] font-black px-3 py-1.5 rounded-xl shadow-xs animate-in fade-in">
+                      <span>🔔 Aviso enviado al mozo: {m.motivo_mozo || 'Atención en mesa'}</span>
+                    </div>
+                  )}
 
                   {/* Tarjeta de combo sugerido por Don Lucho */}
                   {m.remitente === 'ia' && m.items_sugeridos && m.items_sugeridos.length > 0 && (
