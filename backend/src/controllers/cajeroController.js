@@ -138,13 +138,13 @@ export const CajeroController = {
 
       const io = getIO();
       if (io) {
-        io.to('mozos').emit('mesa_liberada', { id_sesion });
-        io.to('admin').emit('mesa_liberada', { id_sesion });
+        io.to('mozos').emit('mesa_estado_cambiado', { id_sesion, estado: 'POR_LIMPIAR' });
+        io.to('admin').emit('mesa_estado_cambiado', { id_sesion, estado: 'POR_LIMPIAR' });
       }
 
       return res.json({
         ok: true,
-        mensaje: 'Pago registrado con éxito y mesa liberada',
+        mensaje: 'Pago confirmado. Mesa marcada POR_LIMPIAR para que el mozo la libere.',
         data: pagoResultado
       });
     } catch (err) {

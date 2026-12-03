@@ -48,6 +48,7 @@ router.post('/pagos/webhook', PagosController.webhook);
 // Gestión de Caja y Tickets Presenciales
 router.get('/caja/tickets-pendientes', CajaController.obtenerTicketsPendientes);
 router.get('/caja/tickets', CajaController.obtenerTicketsPendientes);
+router.get('/caja/tickets-sesion', verificarAuth, requerirRol('ADMIN', 'CAJERO'), CajaController.obtenerTicketsPorSesion);
 router.post('/caja/confirmar-cobro', CajaController.confirmarCobro);
 
 // ==========================================
@@ -66,7 +67,7 @@ router.get('/operaciones/mesas', verificarAuth, requerirRol('ADMIN', 'MOZO', 'CA
 router.get('/operaciones/zonas', verificarAuth, requerirRol('ADMIN', 'MOZO', 'CAJERO'), AdminController.listarZonas);
 router.get('/operaciones/platos', verificarAuth, requerirRol('ADMIN', 'COCINA_FRIA', 'COCINA_CALIENTE', 'MOZO', 'CAJERO'), AdminController.listarPlatosOperativos);
 router.patch('/operaciones/platos/:id/disponibilidad', verificarAuth, requerirRol('ADMIN', 'COCINA_FRIA', 'COCINA_CALIENTE'), AdminController.actualizarDisponibilidadPlato);
-router.post('/operaciones/mesas/:id/liberar', verificarAuth, requerirRol('ADMIN', 'MOZO', 'CAJERO'), AdminController.liberarMesa);
+router.post('/operaciones/mesas/:id/liberar', verificarAuth, requerirRol('ADMIN', 'MOZO'), AdminController.liberarMesa);
 router.get('/operaciones/mesas/:id_mesa/sesion-activa', verificarAuth, requerirRol('ADMIN', 'MOZO', 'CAJERO'), async (req, res) => {
   try {
     const { SesionService } = await import('../services/sesionService.js');

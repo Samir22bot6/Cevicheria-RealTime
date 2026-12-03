@@ -156,14 +156,14 @@ export const CuentaService = {
           .eq('id_sesion', id_sesion)
           .single();
 
-        let sesionCerrada = false;
-        let mesaLiberada = null;
+        let sesionPagada = false;
+        let mesaPorLimpiar = null;
 
-        // Liberar mesa automáticamente si el saldo pendiente ya quedó en 0 o si se solicitó cerrar sesión
-        if (cuenta && Number(cuenta.saldo_pendiente) <= 0) {
+        // Marcar cuenta como PAGADA y mesa como POR_LIMPIAR para que el Mozo la limpie y libere
+        if ((cuenta && Number(cuenta.saldo_pendiente) <= 0) || cerrar_sesion) {
           await supabase
             .from('sesiones_mesa')
-            .update({ estado: 'CERRADA', cerrada_en: new Date().toISOString(), estado_pago: 'PAGADO' })
+            .update({ estado_pago: 'PAGADO' })
             .eq('id_sesion', id_sesion);
 
           const { data: sesionData } = await supabase
@@ -175,12 +175,12 @@ export const CuentaService = {
           if (sesionData) {
             await supabase
               .from('mesas')
-              .update({ estado: 'LIBRE' })
+              .update({ estado: 'POR_LIMPIAR' })
               .eq('id_mesa', sesionData.id_mesa);
 
-            mesaLiberada = sesionData.mesas?.numero_mesa;
+            mesaPorLimpiar = sesionData.mesas?.numero_mesa;
           }
-          sesionCerrada = true;
+          sesionPagada = true;
         }
 
         if (io) {
@@ -188,21 +188,24 @@ export const CuentaService = {
             id_pago: nuevoPago.id_pago,
             monto,
             saldo_pendiente: cuenta ? cuenta.saldo_pendiente : 0,
-            sesion_cerrada: sesionCerrada
+            sesion_pagada: sesionPagada
           });
           io.to('mozos').emit('pago_notificado', {
             id_sesion,
             metodo_pago,
             monto,
-            mesa: mesaLiberada,
-            sesion_cerrada: sesionCerrada
+            mesa: mesaPorLimpiar,
+            sesion_pagada: sesionPagada
           });
+          io.to('mozos').emit('mesa_estado_cambiado', { id_sesion, estado: 'POR_LIMPIAR' });
+          io.to('admin').emit('mesa_estado_cambiado', { id_sesion, estado: 'POR_LIMPIAR' });
         }
 
         return {
           pago: nuevoPago,
           cuenta,
-          sesion_cerrada: sesionCerrada
+          sesion_pagada: sesionPagada,
+          estado_mesa: sesionPagada ? 'POR_LIMPIAR' : 'OCUPADA'
         };
       } catch (err) {
         console.warn('Fallo Supabase en registrarPago, usando mock store:', err.message);
@@ -224,21 +227,19 @@ export const CuentaService = {
     mockDb.pagos.push(nuevoPago);
 
     const cuentaActual = await this.obtenerCuentaSesion(id_sesion);
-    let sesionCerrada = false;
-    let mesaLiberada = cuentaActual.numero_mesa;
+    let sesionPagada = false;
+    let mesaPorLimpiar = cuentaActual.numero_mesa;
 
     if (cuentaActual.saldo_pendiente <= 0 || cerrar_sesion) {
       const sesion = mockDb.sesiones_mesa.find(s => s.id_sesion === id_sesion);
       if (sesion) {
-        sesion.estado = 'CERRADA';
-        sesion.cerrada_en = new Date().toISOString();
         sesion.estado_pago = 'PAGADO';
         const mesa = mockDb.mesas.find(m => m.id_mesa === sesion.id_mesa);
         if (mesa) {
-          mesa.estado = 'LIBRE';
+          mesa.estado = 'POR_LIMPIAR';
         }
       }
-      sesionCerrada = true;
+      sesionPagada = true;
     }
 
     if (io) {
@@ -246,21 +247,24 @@ export const CuentaService = {
         id_pago: nuevoPago.id_pago,
         monto,
         saldo_pendiente: cuentaActual.saldo_pendiente,
-        sesion_cerrada: sesionCerrada
+        sesion_pagada: sesionPagada
       });
       io.to('mozos').emit('pago_notificado', {
         id_sesion,
         metodo_pago,
         monto,
-        mesa: mesaLiberada,
-        sesion_cerrada: sesionCerrada
+        mesa: mesaPorLimpiar,
+        sesion_pagada: sesionPagada
       });
+      io.to('mozos').emit('mesa_estado_cambiado', { id_sesion, estado: 'POR_LIMPIAR' });
+      io.to('admin').emit('mesa_estado_cambiado', { id_sesion, estado: 'POR_LIMPIAR' });
     }
 
     return {
       pago: nuevoPago,
       cuenta: cuentaActual,
-      sesion_cerrada: sesionCerrada
+      sesion_pagada: sesionPagada,
+      estado_mesa: sesionPagada ? 'POR_LIMPIAR' : 'OCUPADA'
     };
   }
 };

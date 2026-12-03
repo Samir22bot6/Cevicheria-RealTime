@@ -35,6 +35,7 @@ export default function CajeroView() {
     por_metodo: { YAPE: 0, PLIN: 0, TARJETA: 0, EFECTIVO: 0 }
   });
   const [tickets, setTickets] = useState([]);
+  const [ticketsSesion, setTicketsSesion] = useState([]);
   const [filtroTickets, setFiltroTickets] = useState('TODOS');
   const [busquedaTickets, setBusquedaTickets] = useState('');
   const [ticketImpresion, setTicketImpresion] = useState(null);
@@ -75,53 +76,62 @@ export default function CajeroView() {
     procesando: false
   });
 
-  const cargarDatos = async (filtro = filtroTickets) => {
+  const cargarDatos = async (silencioso = false) => {
     try {
-      setCargando(true);
-      const [resMesas, resMetricas, resTickets] = await Promise.all([
+      if (!silencioso) setCargando(true);
+      const [resMesas, resMetricas, resTickets, resTicketsSes] = await Promise.all([
         api.cajeroListarMesas(),
         api.cajeroObtenerMetricas(),
-        api.cajaListarTickets(filtro)
+        api.cajaListarTickets('PENDIENTE'),
+        api.cajaListarTicketsPorSesion()
       ]);
 
       if (resMesas?.ok) setMesas(resMesas.data || []);
       if (resMetricas?.ok) setMetricas(resMetricas.data || metricas);
       if (resTickets?.ok) setTickets(resTickets.data || []);
+      if (resTicketsSes?.ok) setTicketsSesion(resTicketsSes.data || []);
     } catch (e) {
       console.error('Error cargando panel cajero:', e);
     } finally {
-      setCargando(false);
+      if (!silencioso) setCargando(false);
     }
   };
 
   useEffect(() => {
-    cargarDatos(filtroTickets);
+    cargarDatos();
 
     // Sincronización en tiempo real vía WebSockets
     socket.emit('unirse_mozos');
 
     const handleActualizar = () => {
-      cargarDatos(filtroTickets);
+      cargarDatos(true);
     };
 
     socket.on('pago_procesado', handleActualizar);
+    socket.on('pago_notificado', handleActualizar);
     socket.on('alerta_mesa', handleActualizar);
     socket.on('nuevo_pedido_item', handleActualizar);
     socket.on('mesa_liberada', handleActualizar);
+    socket.on('mesa_estado_cambiado', handleActualizar);
     socket.on('mesa_actualizada', handleActualizar);
     socket.on('nuevo_pedido_mozos', handleActualizar);
     socket.on('pedido_pagado_confirmado', handleActualizar);
 
+    const timerPolling = setInterval(() => cargarDatos(true), 5000);
+
     return () => {
+      clearInterval(timerPolling);
       socket.off('pago_procesado', handleActualizar);
+      socket.off('pago_notificado', handleActualizar);
       socket.off('alerta_mesa', handleActualizar);
       socket.off('nuevo_pedido_item', handleActualizar);
       socket.off('mesa_liberada', handleActualizar);
+      socket.off('mesa_estado_cambiado', handleActualizar);
       socket.off('mesa_actualizada', handleActualizar);
       socket.off('nuevo_pedido_mozos', handleActualizar);
       socket.off('pedido_pagado_confirmado', handleActualizar);
     };
-  }, [filtroTickets]);
+  }, []);
 
   // Abrir modal de cobro para una mesa
   const abrirCobroMesa = async (mesa) => {
@@ -142,24 +152,18 @@ export default function CajeroView() {
     }
   };
 
-  // Ejecutar cobro y liberar mesa
+  // Ejecutar cobro en caja (marca mesa POR_LIMPIAR, el mozo la libera tras limpiar)
   const ejecutarCobro = async () => {
     if (!modalCobro.cuenta) return;
     setModalCobro(prev => ({ ...prev, procesando: true }));
 
     try {
       const saldo = Number(modalCobro.cuenta.saldo_pendiente || 0);
-
-      // Si la cuenta ya está saldada (S/ 0.00), liberar directamente sin error
       if (saldo <= 0) {
-        const idMesa = modalCobro.mesa?.id_mesa || modalCobro.mesa?.id_sesion;
-        const resLib = await api.liberarMesa(idMesa);
-        if (resLib.ok) {
-          showToast('success', '¡Mesa Liberada!', `Mesa ${modalCobro.mesa?.numero_mesa} liberada (saldo S/ 0.00).`);
-          setModalCobro({ abierto: false, mesa: null, cuenta: null, metodo: 'EFECTIVO', propina: 0, procesando: false });
-          cargarDatos();
-          return;
-        }
+        showToast('info', 'Cuenta ya saldada', `Mesa ${modalCobro.mesa?.numero_mesa} ya está pagada y lista para limpieza del mozo.`);
+        setModalCobro({ abierto: false, mesa: null, cuenta: null, metodo: 'EFECTIVO', propina: 0, procesando: false });
+        cargarDatos(true);
+        return;
       }
 
       const res = await api.cajeroCobrarMesa({
@@ -170,9 +174,13 @@ export default function CajeroView() {
       });
 
       if (res.ok) {
-        showToast('success', '¡Pago Exitoso!', `Mesa ${modalCobro.mesa?.numero_mesa} pagada y liberada.`);
+        showToast(
+          'success',
+          '¡Pago Confirmado!',
+          `Mesa ${modalCobro.mesa?.numero_mesa} cobrada. Marcada POR_LIMPIAR para el mozo.`
+        );
         setModalCobro({ abierto: false, mesa: null, cuenta: null, metodo: 'EFECTIVO', propina: 0, procesando: false });
-        cargarDatos();
+        cargarDatos(true);
       } else {
         showToast('error', 'Error en cobro', res.error || 'Ocurrió un error inesperado.');
       }
@@ -181,30 +189,6 @@ export default function CajeroView() {
     } finally {
       setModalCobro(prev => ({ ...prev, procesando: false }));
     }
-  };
-
-  // Liberar mesa directamente (cuando el cliente se retiró o cuenta saldada)
-  const handleLiberarMesa = (mesa) => {
-    abrirConfirmacion({
-      titulo: `¿Liberar Mesa ${mesa.numero_mesa}?`,
-      mensaje: `¿Deseas marcar la mesa ${mesa.numero_mesa} como libre? Si tenía pedidos o una cuenta abierta, quedará cerrada y disponible para nuevos clientes.`,
-      tipo: 'advertencia',
-      textoBoton: 'Sí, liberar mesa',
-      onConfirmar: async () => {
-        try {
-          const idMesa = mesa.id_mesa || mesa.id_sesion;
-          const res = await api.liberarMesa(idMesa);
-          if (res.ok) {
-            showToast('success', 'Mesa liberada', `La mesa ${mesa.numero_mesa} ahora está libre.`);
-            cargarDatos();
-          } else {
-            showToast('error', 'Error al liberar', res.error || 'Ocurrió un error inesperado.');
-          }
-        } catch (e) {
-          showToast('error', 'Error', e.message || 'Error de conexión.');
-        }
-      }
-    });
   };
 
   // Confirmar cobro de ticket prepago en caja (para comensal que eligió Pagar en Caja)
@@ -217,7 +201,7 @@ export default function CajeroView() {
       });
       if (res.ok) {
         showToast('success', '¡Ticket Pagado!', `Ticket ${codigo_ticket} enviado a cocina.`);
-        cargarDatos();
+        cargarDatos(true);
       } else {
         showToast('error', 'Error', res.error || 'No se pudo confirmar el cobro.');
       }
@@ -226,31 +210,54 @@ export default function CajeroView() {
     }
   };
 
-  // Filtrado de tickets por búsqueda y tab
-  const ticketsFiltrados = tickets.filter(tk => {
+  // Filtrado de tickets acumulativos por sesión
+  const ticketsSesionFiltrados = ticketsSesion.filter(tk => {
     const q = busquedaTickets.trim().toLowerCase();
     const coincideTexto = !q ||
       (tk.codigo_ticket && tk.codigo_ticket.toLowerCase().includes(q)) ||
-      (tk.numero_ticket && tk.numero_ticket.toLowerCase().includes(q)) ||
       (tk.numero_mesa && String(tk.numero_mesa).toLowerCase().includes(q));
 
     if (!coincideTexto) return false;
-
-    if (filtroTickets === 'PENDIENTE') {
-      return tk.estado === 'PENDIENTE_PAGO';
-    }
-    if (filtroTickets === 'PAGADO') {
-      return tk.estado !== 'PENDIENTE_PAGO';
+    if (filtroTickets !== 'TODOS') {
+      return tk.estado_ticket === filtroTickets;
     }
     return true;
   });
 
-  const totalPorCobrarTickets = tickets
-    .filter(t => t.estado === 'PENDIENTE_PAGO')
-    .reduce((acc, t) => acc + Number(t.monto_total || 0), 0);
+  const abrirEImprimirTicket = (tk) => {
+    setTicketImpresion(tk);
+    setTimeout(() => {
+      window.print();
+    }, 250);
+  };
 
   return (
     <div className="min-h-screen bg-[#F6F8F7] text-[#0B192C] flex flex-col pb-12">
+      <style>{`
+        @media print {
+          body * {
+            visibility: hidden !important;
+          }
+          #seccion-impresion-ticket, #seccion-impresion-ticket * {
+            visibility: visible !important;
+          }
+          #seccion-impresion-ticket {
+            position: fixed !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 80mm !important;
+            max-width: 80mm !important;
+            background: white !important;
+            padding: 12px !important;
+            margin: 0 !important;
+            box-shadow: none !important;
+            border: none !important;
+          }
+          .no-print {
+            display: none !important;
+          }
+        }
+      `}</style>
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
 
       {/* HEADER SUPERIOR RETRO COSTERA MARINA */}
@@ -384,28 +391,62 @@ export default function CajeroView() {
           </div>
         </div>
 
-        {/* VERIFICACIÓN Y GESTIÓN DE TICKETS DE PAGO */}
+        {/* COLA DE TICKETS PREPAGO PENDIENTES (SI EXISTEN) */}
+        {tickets.length > 0 && (
+          <div className="bg-amber-50 border-2 border-amber-400 rounded-3xl p-4 shadow-sm space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Receipt className="w-5 h-5 text-amber-700 animate-pulse" />
+                <h3 className="font-black text-sm text-amber-950 uppercase tracking-wide">
+                  Pedidos por confirmar pago presencial ({tickets.length})
+                </h3>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+              {tickets.map(tk => (
+                <div key={tk.id_pedido} className="bg-white p-3.5 rounded-2xl border border-amber-300 shadow-xs flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-mono font-black text-xs text-[#0B192C]">
+                      {tk.codigo_ticket || tk.numero_ticket} • Mesa {tk.numero_mesa}
+                    </span>
+                    <span className="block text-sm font-black text-[#0E6B7E]">
+                      S/ {Number(tk.monto_total || 0).toFixed(2)}
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => confirmarTicketPrepago(tk.id_pedido, tk.codigo_ticket || tk.numero_ticket)}
+                    className="bg-[#84CC16] hover:bg-[#65a30d] text-[#0B192C] font-black text-xs px-3 py-2 rounded-xl transition shadow-xs cursor-pointer flex-shrink-0"
+                  >
+                    Confirmar ✓
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* VENTAS DEL DÍA POR TICKETS ACUMULATIVOS POR SESIÓN */}
         <div className="bg-white rounded-3xl p-5 border border-[#0E6B7E]/20 shadow-xs space-y-4">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
                 <Receipt className="w-5 h-5 text-[#0E6B7E]" />
                 <h2 className="text-lg font-black text-[#0B192C]">
-                  Caja / Verificación de Tickets de Pago
+                  Ventas del Día — Tickets Acumulativos por Sesión
                 </h2>
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
-                Revisa tickets pendientes de cobro y los ya pagados en tiempo real. Puedes verlos o imprimirlos en formato térmico.
+                Cada sesión de mesa genera un ticket único acumulativo en tiempo real. Imprime el comprobante térmico (80mm) cuando el cliente lo solicite.
               </p>
             </div>
 
             <div className="flex items-center gap-3 self-stretch sm:self-auto justify-between sm:justify-end">
               <div className="bg-[#0B192C] text-white px-4 py-2 rounded-2xl text-right">
                 <span className="text-[9px] uppercase tracking-wider text-slate-400 block font-bold">
-                  POR COBRAR ({tickets.filter(t => t.estado === 'PENDIENTE_PAGO').length})
+                  TICKETS DEL DÍA
                 </span>
                 <span className="text-base font-black text-[#84CC16]">
-                  S/ {totalPorCobrarTickets.toFixed(2)}
+                  {ticketsSesion.length} sesiones
                 </span>
               </div>
               <button
@@ -423,9 +464,10 @@ export default function CajeroView() {
             {/* Píldoras de Filtro */}
             <div className="flex gap-1.5 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
               {[
-                { id: 'TODOS', label: `Todos (${tickets.length})` },
-                { id: 'PENDIENTE', label: `Por Cobrar (${tickets.filter(t => t.estado === 'PENDIENTE_PAGO').length})` },
-                { id: 'PAGADO', label: `Pagados (${tickets.filter(t => t.estado !== 'PENDIENTE_PAGO').length})` }
+                { id: 'TODOS', label: `Todos (${ticketsSesion.length})` },
+                { id: 'ABIERTO', label: `🟡 Abiertos (${ticketsSesion.filter(t => t.estado_ticket === 'ABIERTO').length})` },
+                { id: 'PAGADO_POR_LIBERAR', label: `🔵 Pagados (${ticketsSesion.filter(t => t.estado_ticket === 'PAGADO_POR_LIBERAR').length})` },
+                { id: 'FINALIZADO', label: `🟢 Finalizados (${ticketsSesion.filter(t => t.estado_ticket === 'FINALIZADO').length})` }
               ].map(tab => (
                 <button
                   key={tab.id}
@@ -446,7 +488,7 @@ export default function CajeroView() {
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Buscar por código de ticket o mesa..."
+                placeholder="Buscar por ticket (TCK-M03-001) o mesa..."
                 value={busquedaTickets}
                 onChange={e => setBusquedaTickets(e.target.value)}
                 className="w-full bg-[#F6F8F7] border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs focus:ring-2 focus:ring-[#0E6B7E] focus:outline-none"
@@ -454,94 +496,83 @@ export default function CajeroView() {
             </div>
           </div>
 
-          {/* Grid de Tickets */}
-          {ticketsFiltrados.length === 0 ? (
+          {/* Grid de Tickets Acumulativos */}
+          {ticketsSesionFiltrados.length === 0 ? (
             <div className="py-12 text-center border-2 border-dashed border-slate-200 rounded-2xl space-y-2">
               <Receipt className="w-10 h-10 text-slate-300 mx-auto" />
               <p className="text-sm font-bold text-slate-600">
-                {filtroTickets === 'PENDIENTE'
-                  ? 'No hay tickets pendientes de cobro'
-                  : 'No se encontraron tickets con este criterio'}
+                No hay tickets de sesión en esta categoría
               </p>
               <p className="text-xs text-slate-400">
-                Los tickets generados por comensales o mozos se sincronizan automáticamente en tiempo real.
+                Cada vez que una mesa envía un pedido, su ticket acumulativo aparece aquí en tiempo real.
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-              {ticketsFiltrados.map(tk => {
-                const esPendiente = tk.estado === 'PENDIENTE_PAGO';
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {ticketsSesionFiltrados.map(tk => {
+                const badgeConfig =
+                  tk.estado_ticket === 'FINALIZADO'
+                    ? { texto: '🟢 Finalizado (Mesa liberada)', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' }
+                    : tk.estado_ticket === 'PAGADO_POR_LIBERAR'
+                    ? { texto: '🔵 Pagado (Por liberar)', cls: 'bg-sky-100 text-sky-900 border-sky-200' }
+                    : { texto: '🟡 Abierto (En consumo)', cls: 'bg-amber-100 text-amber-900 border-amber-200' };
+
                 return (
                   <div
-                    key={tk.id_pedido}
-                    className={`p-4 rounded-2xl border transition shadow-xs space-y-3 flex flex-col justify-between ${
-                      esPendiente
-                        ? 'bg-amber-50/70 border-amber-300'
-                        : 'bg-white border-slate-200 hover:border-[#0E6B7E]/40'
-                    }`}
+                    key={tk.id_sesion}
+                    className="p-4 rounded-2xl border border-slate-200 bg-[#F6F8F7]/60 hover:border-[#0E6B7E]/40 transition shadow-xs space-y-3 flex flex-col justify-between"
                   >
                     <div>
                       <div className="flex justify-between items-start gap-2">
                         <div>
-                          <span className="font-mono font-black text-xs text-[#0B192C] bg-white px-2 py-0.5 rounded-lg border border-slate-200 block w-fit">
-                            {tk.codigo_ticket || tk.numero_ticket}
+                          <span className="font-mono font-black text-xs text-[#0B192C] bg-white px-2.5 py-1 rounded-lg border border-slate-200 block w-fit">
+                            {tk.codigo_ticket}
                           </span>
-                          <span className="text-[10px] text-slate-400 block mt-0.5">
-                            {new Date(tk.creado_en).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-xs text-[#0E6B7E] bg-[#E2F1F3] px-2 py-0.5 rounded-lg">
-                            Mesa {tk.numero_mesa}
-                          </span>
-                          <span className={`text-[10px] font-black px-2 py-0.5 rounded-md ${
-                            esPendiente
-                              ? 'bg-amber-200 text-amber-900'
-                              : 'bg-emerald-100 text-emerald-800'
-                          }`}>
-                            {esPendiente ? 'Por Cobrar' : 'Pagado'}
+                          <span className="text-[10px] text-slate-500 block mt-1">
+                            Mesa <strong>{tk.numero_mesa}</strong> • {new Date(tk.creado_en).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}
                           </span>
                         </div>
+                        <span className={`text-[10px] font-black px-2 py-1 rounded-lg border text-right ${badgeConfig.cls}`}>
+                          {badgeConfig.texto}
+                        </span>
                       </div>
 
-                      <div className="mt-2 text-xs text-slate-700 bg-white/80 p-2 rounded-xl border border-slate-100 max-h-24 overflow-y-auto space-y-1">
-                        {tk.items?.map((it, idx) => (
-                          <div key={idx} className="flex justify-between text-[11px] leading-tight">
-                            <span className="truncate pr-1">{it.cantidad}x {it.plato_nombre || it.nombre}</span>
-                            <span className="font-bold text-slate-900 whitespace-nowrap">
-                              S/ {Number(it.subtotal || 0).toFixed(2)}
-                            </span>
-                          </div>
-                        ))}
+                      <div className="mt-2.5 text-xs text-slate-700 bg-white p-2.5 rounded-xl border border-slate-200/80 max-h-28 overflow-y-auto space-y-1">
+                        {tk.items.length === 0 ? (
+                          <span className="text-[11px] text-slate-400 italic">Sesión abierta sin platos aún</span>
+                        ) : (
+                          tk.items.map((it, idx) => (
+                            <div key={idx} className="flex justify-between text-[11px] leading-tight">
+                              <span className="truncate pr-1">
+                                {it.cantidad}x {it.plato_nombre}
+                                {it.opciones ? ` (${it.opciones})` : ''}
+                              </span>
+                              <span className="font-bold text-slate-900 whitespace-nowrap">
+                                S/ {Number(it.subtotal || 0).toFixed(2)}
+                              </span>
+                            </div>
+                          ))
+                        )}
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                    <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-2">
                       <div>
-                        <span className="text-[10px] text-slate-400 block font-semibold leading-none">Total:</span>
+                        <span className="text-[10px] text-slate-500 block font-semibold leading-none">
+                          Total ({tk.metodo_pago}):
+                        </span>
                         <span className="text-base font-black text-[#0B192C]">
                           S/ {Number(tk.monto_total || 0).toFixed(2)}
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          onClick={() => setTicketImpresion(tk)}
-                          className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
-                          title="Ver e Imprimir Ticket"
-                        >
-                          <Printer className="w-4 h-4" />
-                        </button>
-
-                        {esPendiente && (
-                          <button
-                            onClick={() => confirmarTicketPrepago(tk.id_pedido, tk.codigo_ticket || tk.numero_ticket)}
-                            className="bg-[#84CC16] hover:bg-[#65a30d] text-[#0B192C] font-black text-xs px-3 py-2 rounded-xl transition shadow-xs cursor-pointer"
-                          >
-                            Cobrar ✓
-                          </button>
-                        )}
-                      </div>
+                      <button
+                        onClick={() => abrirEImprimirTicket(tk)}
+                        className="bg-[#0E6B7E] hover:bg-[#0c5665] text-white font-black text-xs px-3 py-2 rounded-xl transition shadow-xs cursor-pointer flex items-center gap-1.5"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        🖨️ Imprimir Ticket
+                      </button>
                     </div>
                   </div>
                 );
@@ -612,27 +643,19 @@ export default function CajeroView() {
                       </div>
                     </div>
 
-                    <div className="flex gap-2">
+                    {tieneSaldo ? (
                       <button
                         onClick={() => abrirCobroMesa(m)}
-                        className={`flex-1 font-bold py-2.5 rounded-xl text-xs transition shadow-xs cursor-pointer flex items-center justify-center gap-1.5 ${
-                          tieneSaldo
-                            ? 'bg-[#0E6B7E] hover:bg-[#0c5665] text-white'
-                            : 'bg-[#84CC16] hover:bg-[#65a30d] text-[#0B192C] font-black'
-                        }`}
+                        className="w-full bg-[#0E6B7E] hover:bg-[#0c5665] text-white font-bold py-2.5 rounded-xl text-xs transition shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
                       >
-                        <Receipt className="w-4 h-4" />
-                        {tieneSaldo ? 'Cobrar' : 'Liberar (S/ 0.00)'}
+                        <Receipt className="w-4 h-4 text-[#84CC16]" />
+                        Confirmar Pago
                       </button>
-
-                      <button
-                        onClick={() => handleLiberarMesa(m)}
-                        className="px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition cursor-pointer flex items-center justify-center"
-                        title="Liberar mesa directamente"
-                      >
-                        🔓
-                      </button>
-                    </div>
+                    ) : (
+                      <div className="w-full bg-sky-50 border border-sky-200 text-sky-900 font-bold py-2 px-3 rounded-xl text-[11px] text-center">
+                        🧹 Pagado • Esperando limpieza de Mozo
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -668,8 +691,8 @@ export default function CajeroView() {
                   </div>
                   <h4 className="font-black text-[#0B192C] text-sm">¡Cuenta Totalmente Pagada!</h4>
                   <p className="text-xs text-slate-600">
-                    El cliente ya liquidó su consumo. El saldo pendiente es <span className="font-black text-emerald-700">S/ 0.00</span>.
-                    Puedes liberar la mesa inmediatamente para los siguientes comensales.
+                    El saldo pendiente es <span className="font-black text-emerald-700">S/ 0.00</span>.
+                    El mozo se encargará de limpiar y liberar la mesa.
                   </p>
                 </div>
               ) : (
@@ -730,20 +753,6 @@ export default function CajeroView() {
                       </span>
                     </div>
                   </div>
-
-                  <div className="text-center pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const m = modalCobro.mesa;
-                        setModalCobro({ abierto: false, mesa: null, cuenta: null, metodo: 'EFECTIVO', propina: 0, procesando: false });
-                        handleLiberarMesa(m);
-                      }}
-                      className="text-xs text-slate-400 hover:text-red-600 underline font-semibold transition cursor-pointer"
-                    >
-                      Liberar mesa sin cobrar (cliente se retiró)
-                    </button>
-                  </div>
                 </>
               )}
             </div>
@@ -756,18 +765,16 @@ export default function CajeroView() {
               >
                 Cancelar
               </button>
-              <button
-                type="button"
-                disabled={modalCobro.procesando}
-                onClick={ejecutarCobro}
-                className="flex-1 bg-[#84CC16] hover:bg-[#65a30d] text-[#0B192C] font-black py-2.5 rounded-xl text-xs shadow-md transition cursor-pointer"
-              >
-                {modalCobro.procesando
-                  ? 'Confirmando...'
-                  : Number(modalCobro.cuenta.saldo_pendiente || 0) <= 0
-                    ? '🔓 Liberar Mesa (Cuenta Saldada S/ 0.00)'
-                    : 'Confirmar y Liberar Mesa ✓'}
-              </button>
+              {Number(modalCobro.cuenta.saldo_pendiente || 0) > 0 && (
+                <button
+                  type="button"
+                  disabled={modalCobro.procesando}
+                  onClick={ejecutarCobro}
+                  className="flex-1 bg-[#84CC16] hover:bg-[#65a30d] text-[#0B192C] font-black py-2.5 rounded-xl text-xs shadow-md transition cursor-pointer"
+                >
+                  {modalCobro.procesando ? 'Confirmando...' : 'Confirmar Pago ✓'}
+                </button>
+              )}
             </div>
           </div>
         </div>

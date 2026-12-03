@@ -592,6 +592,11 @@ export const api = {
     return res.json();
   },
 
+  async cajaListarTicketsPorSesion() {
+    const res = await fetch(`${API_BASE_URL}/caja/tickets-sesion`, { headers: getHeaders() });
+    return res.json();
+  },
+
   async cajaConfirmarCobro(datos) {
     const res = await fetch(`${API_BASE_URL}/caja/confirmar-cobro`, {
       method: 'POST',

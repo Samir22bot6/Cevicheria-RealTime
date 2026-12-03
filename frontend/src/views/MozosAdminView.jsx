@@ -1399,8 +1399,13 @@ export default function MozosAdminView() {
                           {mesasZona.map(mesa => {
                             let color = 'border-slate-200 bg-slate-50/50 text-slate-800';
                             let badge = 'bg-emerald-100 text-emerald-800';
+                            let textoEstado = mesa.estado;
 
-                            if (mesa.estado === 'OCUPADA') {
+                            if (mesa.estado === 'POR_LIMPIAR') {
+                              color = 'border-sky-500 bg-sky-50 text-sky-950 ring-2 ring-[#84CC16]';
+                              badge = 'bg-sky-200 text-sky-950';
+                              textoEstado = '🧹 Cobrada • Lista para limpiar y liberar';
+                            } else if (mesa.estado === 'OCUPADA') {
                               color = 'border-blue-400 bg-blue-50/40 text-blue-900';
                               badge = 'bg-blue-100 text-blue-800';
                             } else if (mesa.estado === 'CUENTA_SOLICITADA') {
@@ -1417,10 +1422,10 @@ export default function MozosAdminView() {
                                 className={`rounded-xl border-2 p-3.5 flex flex-col justify-between ${color}`}
                               >
                                 <div>
-                                  <div className="flex justify-between items-start">
+                                  <div className="flex justify-between items-start gap-1.5">
                                     <span className="text-xl font-black">{mesa.numero_mesa}</span>
-                                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${badge}`}>
-                                      {mesa.estado}
+                                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full text-right ${badge}`}>
+                                      {textoEstado}
                                     </span>
                                   </div>
                                   <p className="text-[11px] text-slate-500 mt-1">Capacidad: {mesa.capacidad} personas</p>
@@ -1448,10 +1453,10 @@ export default function MozosAdminView() {
                                         <div className="flex gap-1">
                                           <button
                                             onClick={() => handleLiberarMesa(mesa)}
-                                            className="flex-1 bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-bold py-1.5 rounded-lg flex items-center justify-center gap-1 shadow-xs transition cursor-pointer"
-                                            title="Liberar mesa sin necesidad de cobrar"
+                                            className="flex-1 bg-[#84CC16] hover:bg-[#65a30d] text-[#0B192C] text-[10px] font-black py-1.5 rounded-lg flex items-center justify-center gap-1 shadow-xs transition cursor-pointer"
+                                            title="Marcar limpia y liberar mesa para nuevos comensales"
                                           >
-                                            🔓 Liberar Mesa
+                                            ✨ Limpia / Liberar Mesa
                                           </button>
                                           <button
                                             onClick={() => abrirAsignarMozo(mesa)}

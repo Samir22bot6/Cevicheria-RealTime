@@ -55,7 +55,7 @@ CREATE TABLE mesas (
     capacidad       SMALLINT     NOT NULL CHECK (capacidad > 0),
     codigo_qr_token UUID         NOT NULL UNIQUE DEFAULT gen_random_uuid(),
     estado          VARCHAR(20)  NOT NULL DEFAULT 'LIBRE' 
-                    CHECK (estado IN ('LIBRE', 'OCUPADA', 'CUENTA_SOLICITADA', 'MANTENIMIENTO'))
+                    CHECK (estado IN ('LIBRE', 'OCUPADA', 'CUENTA_SOLICITADA', 'POR_LIMPIAR', 'MANTENIMIENTO'))
 );
 
 COMMENT ON TABLE mesas IS 'Mesas físicas del restaurante con token criptográfico UUID para enlace QR';

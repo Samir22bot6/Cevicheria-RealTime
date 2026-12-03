@@ -114,11 +114,22 @@ export default function MozoView() {
       cargarDatos(true);
     });
 
+    socket.on('mesa_estado_cambiado', () => {
+      cargarDatos(true);
+    });
+
+    socket.on('pago_notificado', () => {
+      cargarDatos(true);
+    });
+
     // Ticker de tiempo en vivo para contadores "Hace 20s" y respaldo cada 5s
     const timerReloj = setInterval(() => setAhoraMs(Date.now()), 1000);
     const timerPolling = setInterval(() => {
       api.mozoListarLlamados().then(r => {
         if (r?.ok) setLlamados(r.data || []);
+      }).catch(() => {});
+      api.operacionesListarMesas().then(r => {
+        if (r?.ok) setMesas(r.data || []);
       }).catch(() => {});
     }, 5000);
 
@@ -131,6 +142,8 @@ export default function MozoView() {
       socket.off('llamado_mozo_atendido');
       socket.off('estado_plato_actualizado');
       socket.off('mesa_liberada');
+      socket.off('mesa_estado_cambiado');
+      socket.off('pago_notificado');
     };
   }, []);
 
@@ -182,6 +195,26 @@ export default function MozoView() {
       }
     } catch (e) {
       showToast('error', 'Error', 'No se pudo marcar como atendido.');
+    }
+  };
+
+  // Liberar mesa tras limpieza (cierra sesión, mesa a LIBRE y llamados a ATENDIDO)
+  const liberarMesaLimpia = async (mesa, e) => {
+    if (e && e.stopPropagation) e.stopPropagation();
+    try {
+      const res = await api.liberarMesa(mesa.id_mesa);
+      if (res?.ok) {
+        showToast('success', '✨ Mesa Limpia y Liberada', `Mesa ${mesa.numero_mesa} ya está libre para nuevos comensales.`);
+        setMesas(prev => prev.map(m => m.id_mesa === mesa.id_mesa ? { ...m, estado: 'LIBRE' } : m));
+        setLlamados(prev => prev.filter(l => l.id_mesa !== mesa.id_mesa));
+        if (mesaSeleccionada?.id_mesa === mesa.id_mesa) {
+          setMesaSeleccionada(null);
+        }
+      } else {
+        showToast('error', 'Error al liberar', res?.error || 'No se pudo liberar la mesa.');
+      }
+    } catch (err) {
+      showToast('error', 'Error', 'Fallo de conexión al liberar mesa.');
     }
   };
 
@@ -368,7 +401,7 @@ export default function MozoView() {
               </p>
             </div>
             {/* Leyenda de colores */}
-            <div className="flex items-center gap-2 text-[11px] font-bold">
+            <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-bold">
               <span className="inline-flex items-center gap-1">
                 <span className="w-3 h-3 rounded-md bg-emerald-500"></span> Libre
               </span>
@@ -378,6 +411,9 @@ export default function MozoView() {
               <span className="inline-flex items-center gap-1">
                 <span className="w-3 h-3 rounded-md bg-amber-500"></span> Cuenta
               </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-3 h-3 rounded-md bg-sky-500"></span> Por Limpiar
+              </span>
             </div>
           </div>
 
@@ -386,18 +422,21 @@ export default function MozoView() {
               Cargando salón de Sin Espinas...
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
               {mesas.map(mesa => {
                 const tieneLlamado = llamados.some(l => l.id_mesa === mesa.id_mesa);
                 const esLibre = mesa.estado === 'LIBRE';
                 const esCuenta = mesa.estado === 'CUENTA_SOLICITADA';
+                const esPorLimpiar = mesa.estado === 'POR_LIMPIAR';
 
                 return (
-                  <button
+                  <div
                     key={mesa.id_mesa}
                     onClick={() => abrirDetalleMesa(mesa)}
-                    className={`rounded-3xl p-4 text-left transition transform hover:-translate-y-1 active:scale-95 shadow-md border-2 relative cursor-pointer ${
-                      tieneLlamado
+                    className={`rounded-3xl p-4 text-left transition transform hover:-translate-y-0.5 shadow-md border-2 relative cursor-pointer flex flex-col justify-between gap-2.5 ${
+                      esPorLimpiar
+                        ? 'border-sky-500 bg-sky-50 ring-2 ring-[#84CC16]'
+                        : tieneLlamado
                         ? 'border-amber-400 bg-amber-50/80 ring-4 ring-amber-300 animate-pulse'
                         : esLibre
                         ? 'border-emerald-500/40 bg-white hover:border-emerald-500'
@@ -412,28 +451,42 @@ export default function MozoView() {
                       </span>
                     )}
 
-                    <div className="flex justify-between items-start mb-2">
-                      <span className="text-xl font-black text-[#0B192C]">
-                        {mesa.numero_mesa}
-                      </span>
-                      <span
-                        className={`text-[9px] font-black px-2 py-0.5 rounded-full ${
-                          esLibre
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : esCuenta
-                            ? 'bg-amber-100 text-amber-900'
-                            : 'bg-cyan-100 text-cyan-900'
-                        }`}
-                      >
-                        {mesa.estado}
-                      </span>
+                    <div>
+                      <div className="flex justify-between items-start gap-1.5 mb-2">
+                        <span className="text-xl font-black text-[#0B192C]">
+                          {mesa.numero_mesa}
+                        </span>
+                        <span
+                          className={`text-[9px] font-black px-2 py-0.5 rounded-full text-right ${
+                            esPorLimpiar
+                              ? 'bg-sky-200 text-sky-950'
+                              : esLibre
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : esCuenta
+                              ? 'bg-amber-100 text-amber-900'
+                              : 'bg-cyan-100 text-cyan-900'
+                          }`}
+                        >
+                          {esPorLimpiar ? '🧹 Cobrada • Lista para limpiar y liberar' : mesa.estado}
+                        </span>
+                      </div>
+
+                      <p className="text-xs text-slate-500 flex items-center gap-1 font-medium">
+                        <Users className="w-3.5 h-3.5 text-slate-400" />
+                        Cap: {mesa.capacidad} personas
+                      </p>
                     </div>
 
-                    <p className="text-xs text-slate-500 flex items-center gap-1 font-medium">
-                      <Users className="w-3.5 h-3.5 text-slate-400" />
-                      Cap: {mesa.capacidad} personas
-                    </p>
-                  </button>
+                    {!esLibre && mesa.estado !== 'MANTENIMIENTO' && (
+                      <button
+                        type="button"
+                        onClick={(e) => liberarMesaLimpia(mesa, e)}
+                        className="w-full bg-[#84CC16] hover:bg-[#65a30d] text-[#0B192C] font-black text-xs py-2 px-3 rounded-xl transition shadow-xs cursor-pointer flex items-center justify-center gap-1"
+                      >
+                        ✨ Limpia / Liberar Mesa
+                      </button>
+                    )}
+                  </div>
                 );
               })}
             </div>

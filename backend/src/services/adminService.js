@@ -733,6 +733,10 @@ export const AdminService = {
     const id = Number(id_mesa);
     if (!id) throw new Error('ID de mesa inválido');
 
+    const ahoraISO = new Date().toISOString();
+    let sesionesIds = [];
+    let llamadosAtendidosIds = [];
+
     if (supabase) {
       try {
         const { data: sesionesAbiertas } = await supabase
@@ -742,12 +746,13 @@ export const AdminService = {
           .eq('estado', 'ABIERTA');
 
         if (sesionesAbiertas && sesionesAbiertas.length > 0) {
+          sesionesIds = sesionesAbiertas.map(s => s.id_sesion);
           for (const s of sesionesAbiertas) {
             await supabase
               .from('sesiones_mesa')
               .update({
                 estado: 'CERRADA',
-                cerrada_en: new Date().toISOString(),
+                cerrada_en: ahoraISO,
                 estado_pago: 'PAGADO'
               })
               .eq('id_sesion', s.id_sesion);
@@ -758,6 +763,18 @@ export const AdminService = {
           .from('mesas')
           .update({ estado: 'LIBRE' })
           .eq('id_mesa', id);
+
+        // Marcar cualquier llamado pendiente de esa mesa como ATENDIDO
+        const { data: llamadosPendientes } = await supabase
+          .from('llamados_mozo')
+          .update({ estado: 'ATENDIDO', atendido_en: ahoraISO })
+          .eq('id_mesa', id)
+          .eq('estado', 'PENDIENTE')
+          .select('id_llamado');
+
+        if (llamadosPendientes) {
+          llamadosAtendidosIds = llamadosPendientes.map(ll => ll.id_llamado);
+        }
       } catch (e) {
         console.warn('Fallo Supabase en liberarMesa:', e.message);
       }
@@ -771,21 +788,35 @@ export const AdminService = {
     const sesiones = (mockDb.sesiones_mesa || []).filter(s => s.id_mesa === id && s.estado === 'ABIERTA');
     for (const s of sesiones) {
       s.estado = 'CERRADA';
-      s.cerrada_en = new Date().toISOString();
+      s.cerrada_en = ahoraISO;
       s.estado_pago = 'PAGADO';
+      if (!sesionesIds.includes(s.id_sesion)) sesionesIds.push(s.id_sesion);
+    }
+
+    const llamadosMock = (mockDb.llamados_mozo || []).filter(ll => ll.id_mesa === id && ll.estado === 'PENDIENTE');
+    for (const ll of llamadosMock) {
+      ll.estado = 'ATENDIDO';
+      ll.atendido_en = ahoraISO;
+      if (!llamadosAtendidosIds.includes(ll.id_llamado)) llamadosAtendidosIds.push(ll.id_llamado);
     }
 
     const io = getIO();
     if (io) {
       io.to('mozos').emit('mesa_liberada', { id_mesa: id });
       io.to('admin').emit('mesa_liberada', { id_mesa: id });
+      io.to('mozos').emit('mesa_estado_cambiado', { id_mesa: id, estado: 'LIBRE' });
+      io.to('admin').emit('mesa_estado_cambiado', { id_mesa: id, estado: 'LIBRE' });
       io.to('mesas').emit('mesa_actualizada', { id_mesa: id, estado: 'LIBRE' });
-      for (const s of sesiones) {
-        io.to(`mesa_${s.id_sesion}`).emit('mesa_liberada', { id_mesa: id, id_sesion: s.id_sesion });
+      for (const idSes of sesionesIds) {
+        io.to(`mesa_${idSes}`).emit('mesa_liberada', { id_mesa: id, id_sesion: idSes, estado: 'LIBRE' });
+      }
+      for (const idLl of llamadosAtendidosIds) {
+        io.to('mozos').emit('llamado_mozo_atendido', { id_llamado: idLl });
+        io.to('admin').emit('llamado_mozo_atendido', { id_llamado: idLl });
       }
     }
 
-    return { ok: true, id_mesa: id, estado: 'LIBRE', mensaje: 'Mesa liberada correctamente' };
+    return { ok: true, id_mesa: id, estado: 'LIBRE', mensaje: 'Mesa limpia y liberada correctamente' };
   },
 
   // ==========================================
